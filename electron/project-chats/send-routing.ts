@@ -11,6 +11,7 @@ import type { ChatQueue } from "./queue";
 import type { ChatSchedule } from "./schedule";
 import type { TurnCompactions } from "./turn-flows/compaction";
 import type { TurnSends } from "./turn-flows/send";
+import type { TerminalContinue } from "./terminal-continue";
 import type { ThreadWorktrees } from "./worktrees";
 
 /** The thread holds this message already: sent, queued or scheduled. */
@@ -44,6 +45,7 @@ export class SendRouting {
   constructor(
     private core: ChatCore,
     private flows: SendFlows,
+    private terminal?: Pick<TerminalContinue, "catchUpFromVsCodeHeld">,
   ) {}
 
   /** `fromRelay` marks Relay's own messages, which leave a stopped queue stopped. */
@@ -79,6 +81,8 @@ export class SendRouting {
     const threadFree =
       !active.has(id) && !councils.busy(await storage.load(id));
     if (!threadFree) return queue.add(id, input);
+    if (!input.parentId && this.terminal)
+      await this.terminal.catchUpFromVsCodeHeld(id).catch(() => {});
     const compactedFirst = await compactions.firstIfCold(id, input);
     if (!compactedFirst) await turns.sendNow(id, input);
     return queue.sentNow(id, input, fromRelay);

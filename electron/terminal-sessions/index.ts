@@ -1,10 +1,11 @@
-// Claude Code and Codex sessions started in a terminal or their apps, in a project's folder,
-// for a thread to continue. Only listed when asked; nothing is imported until
-// one is picked.
+// Claude Code and Codex sessions started in a terminal, their apps or their
+// editor extensions, in a project's folder, for a thread to continue. Only
+// listed when asked; nothing is imported until one is picked.
 import { readdir, realpath, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
   LIVE_WINDOW,
+  sessionOrigin,
   type TerminalAgent,
   type TerminalSession,
   type TerminalSessionPick,
@@ -51,7 +52,8 @@ type File = {
 };
 
 type Origin =
-  { id: string; cwd: string; terminal: boolean; app?: true } | undefined;
+  | { id: string; cwd: string; terminal: boolean; app?: true; vscode?: true }
+  | undefined;
 type SessionFilter = { provider: TerminalAgent; session?: string };
 
 const real = (path: string) => realpath(path).catch(() => undefined);
@@ -142,7 +144,7 @@ export class TerminalSessions {
               turns,
               account: file.account,
               live: live(file, origin.id),
-              ...(origin.app ? { app: true as const } : {}),
+              ...sessionOrigin(origin),
               path: file.path,
             } satisfies FoundSession;
           }),
@@ -165,6 +167,18 @@ export class TerminalSessions {
     return discoverSessionFolders(await this.homes(), provider);
   }
 
+  /**
+   * A Codex thread's file, by its id: among the last month's sessions first,
+   * then all of them, where an older chat carried on lives.
+   */
+  async codexThreadFile(id: string) {
+    const only = { provider: "codex" as const, session: id };
+    const [recent] = await this.files(new Set(), only);
+    if (recent) return recent.path;
+    const [older] = await this.files(new Set(), only, true);
+    return older?.path;
+  }
+
   /** A listed session found again by its id, as it stands now; never by a path from the page. */
   async find(root: string, pick: TerminalSessionPick) {
     const roots = await projectRoots(root);
@@ -182,7 +196,7 @@ export class TerminalSessions {
       path: found.file.path,
       updated: found.file.mtime,
       live: live(found.file, found.origin.id),
-      ...(found.origin.app ? { app: true as const } : {}),
+      ...sessionOrigin(found.origin),
       title:
         (await this.appNames([found])).get(found.origin.id) ||
         (await this.summary(found.file, found.origin.id)).title,
@@ -281,7 +295,7 @@ export class TerminalSessions {
       );
       for (const { file, origin } of checked)
         if (
-          (origin?.terminal || origin?.app) &&
+          (origin?.terminal || origin?.app || origin?.vscode) &&
           sessionFolderMatches(roots, origin.cwd)
         )
           out.push({ file, origin });

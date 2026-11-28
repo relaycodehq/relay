@@ -141,6 +141,10 @@ export interface ChatSummary {
   startedBy?: StartedBy;
   /** Continues a Claude Code or Codex session started in a terminal. */
   fromTerminal?: FromTerminal;
+  /** The thread already has a Codex conversation of its own (live summary field). */
+  hasCodexSession?: true;
+  /** Handed over to VS Code via Open in VS Code, so Relay catches up turns written there. */
+  openedInVsCode?: true;
   /** Opened to import this app's history with an agent; its agent gets the import tools. */
   importFrom?: ImportApp;
   /** An async question is still open: neither answered nor dismissed. It needs the user even while the agent continues. */

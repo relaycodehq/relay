@@ -5,7 +5,10 @@ import type {
   Project,
   WorktreeStart,
 } from "../../../shared/projects";
-import type { TerminalSession } from "../../../shared/terminal-sessions";
+import {
+  vsCodeCodexChat,
+  type TerminalSession,
+} from "../../../shared/terminal-sessions";
 import { api } from "../../lib/api";
 import { noteUsed } from "../../lib/used";
 import { forkThreadSettings } from "../agents/composer-settings";
@@ -17,6 +20,7 @@ import {
   NONE,
   sessionKey,
 } from "./rows";
+import { useVsCodeCodexChats, type ChatWay } from "./chat-way";
 import { useSessionListing } from "./useSessionListing";
 
 const OFF_BRANCH =
@@ -47,6 +51,15 @@ function whereItContinues(
   if (workspace === "worktree") return "Continues in a new worktree · ";
   return "";
 }
+
+/** What the main process is asked to carry on: the session, and whether as the VS Code chat itself. */
+const sessionPick = (session: TerminalSession, way: ChatWay) => ({
+  provider: session.provider,
+  session: session.id,
+  ...(way === "original" && vsCodeCodexChat(session)
+    ? { original: true as const }
+    : {}),
+});
 
 /**
  * `/resume`: carries on a Claude Code or Codex session run in a terminal, or
@@ -79,12 +92,13 @@ export function useResumeCommand({
 }) {
   const listing = useSessionListing(project.id);
   const refusal = refusalFor(project, workspace, start);
+  const vsCodeCodexChats = useVsCodeCodexChats();
 
-  async function resume(session: TerminalSession) {
+  async function resume(session: TerminalSession, way: ChatWay) {
     // A session some thread already continues opens that thread.
     const { chat, created } = await api.continueTerminalSession(
       project.id,
-      { provider: session.provider, session: session.id },
+      sessionPick(session, way),
       workspace,
       workspace === "worktree" ? branch : undefined,
       links,
@@ -115,13 +129,19 @@ export function useResumeCommand({
         matchingSessions(list, typed)[0];
       if (!session) return `No session matches “${typed}”.`;
       noteUsed("resume");
-      void resume(session).catch(onError);
+      void resume(session, vsCodeCodexChats).catch(onError);
       return true;
     },
     options(command: RelayCommand, query: string): CommandOption[] | undefined {
       if (command !== "resume" || project.scratch) return undefined;
       const where = whereItContinues(project, workspace, refusal);
-      return listingOptions(listing.current(), query, where, project.name);
+      return listingOptions(
+        listing.current(),
+        query,
+        where,
+        project.name,
+        vsCodeCodexChats,
+      );
     },
   };
 }

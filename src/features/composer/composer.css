@@ -110,6 +110,15 @@
   gap: 6px;
   padding: 0 6px 10px;
 }
+/* Open in VS Code keeps to the right, apart from the thread's chips. */
+.thread-context-controls .thread-vscode-link {
+  margin-left: auto;
+}
+.thread-context-controls .thread-vscode-link .text-button {
+  border: 0;
+  padding: 2px 0;
+  color: var(--accent);
+}
 .thread-context-controls button {
   font-size: 11px;
   background: transparent;

@@ -39,6 +39,13 @@ it("finds where a session ran from the raw head, even mid-line", () => {
   expect(
     claudeOrigin(JSON.stringify({ cwd: "/r", entrypoint: "sdk-cli" })),
   ).toEqual({ cwd: "/r", terminal: false });
+  // The VS Code extension names itself; Relay's own SDK sessions don't.
+  expect(
+    claudeOrigin(JSON.stringify({ cwd: "/r", entrypoint: "claude-vscode" })),
+  ).toEqual({ cwd: "/r", terminal: false, vscode: true });
+  expect(
+    claudeOrigin(JSON.stringify({ cwd: "/r", entrypoint: "sdk-ts" })),
+  ).toEqual({ cwd: "/r", terminal: false });
   expect(claudeOrigin('{"type":"summary"}')).toBeUndefined();
 });
 

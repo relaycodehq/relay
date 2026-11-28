@@ -187,6 +187,10 @@ export interface ChatMessage {
   elsewhere?: ElsewhereEdits[];
   /** Local: where the agent's session stood after this answer, so a side conversation can fork from it. */
   forkPoint?: ForkPoint;
+  /** Local: the agent's own id for the turn this answer or prompt was, finished or not. */
+  agentTurn?: string;
+  /** Written in VS Code on the thread's own Codex conversation, and brought in from there. */
+  writtenIn?: "vscode";
   /** Local: the turn failed because this agent's login is missing, expired or was revoked. */
   signIn?: AgentProvider;
   ended?: number;

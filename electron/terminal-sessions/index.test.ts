@@ -129,6 +129,69 @@ it("lists the folder's terminal sessions only, newest first", async () => {
   });
 });
 
+it("lists VS Code extension sessions from both agents, to continue as copies", async () => {
+  await writeClaudeSession(claude, repo, "c-vscode-001", claudeTurns(turns), {
+    entrypoint: "claude-vscode",
+    aiTitle: "Cache guard fix",
+    ago: 3 * HOUR,
+  });
+  await writeCodexSession(codex, repo, "x-vscode-001", turns, {
+    source: "vscode",
+    originator: "codex_vscode",
+    ago: 2 * HOUR,
+  });
+  // The same chat's SQLite row and rollout are one session, not two.
+  await writeStoredCodexSession(codex, repo, "x-vscode-001", turns, {
+    originator: "codex_vscode",
+    ago: 2 * HOUR,
+  });
+  await writeStoredCodexSession(codex, repo, "x-vscode-002", turns, {
+    originator: "codex_vscode",
+    ago: HOUR,
+  });
+  // Relay's own runs of both agents stay out.
+  await writeClaudeSession(claude, repo, "c-relay-0002", claudeTurns(turns), {
+    entrypoint: "sdk-ts",
+  });
+  await writeCodexSession(codex, repo, "x-relay-0002", turns, {
+    source: "vscode",
+    originator: "relay",
+  });
+
+  const sessions = new TerminalSessions(homes());
+  const rows = await sessions.list(repo);
+  expect(
+    rows.map((r) => [r.provider, r.id, r.vscode ?? false, r.app ?? false]),
+  ).toEqual([
+    ["codex", "x-vscode-002", true, false],
+    ["codex", "x-vscode-001", true, false],
+    ["claude", "c-vscode-001", true, false],
+  ]);
+  expect(rows.every((row) => continuesAsCopy(row))).toBe(true);
+  expect(rows.find((row) => row.id === "x-vscode-001")).toMatchObject({
+    storage: "sqlite",
+    vscode: true,
+  });
+  expect(
+    await sessions.find(repo, { provider: "claude", session: "c-vscode-001" }),
+  ).toMatchObject({ vscode: true });
+
+  // The importer finds a folder from its VS Code sessions alone.
+  const only = join(dir, "vscode-only");
+  await mkdir(only);
+  await writeClaudeSession(claude, only, "c-vscode-003", claudeTurns(turns), {
+    entrypoint: "claude-vscode",
+  });
+  await writeCodexSession(codex, only, "x-vscode-003", turns, {
+    source: "vscode",
+    originator: "codex_vscode",
+  });
+  for (const provider of ["claude", "codex"] as const)
+    expect(
+      (await sessions.projectFolders(provider)).map((folder) => folder.path),
+    ).toContain(only);
+});
+
 it("skips Claude summaries, live lookups and app titles when listing Codex", async () => {
   await writeClaudeSession(claude, repo, "claude-chat-01", claudeTurns(turns), {
     entrypoint: "claude-desktop",

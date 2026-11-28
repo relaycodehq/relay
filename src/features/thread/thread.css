@@ -642,6 +642,10 @@
   padding: 16px 0;
   content-visibility: visible;
 }
+.message-notes .text-button {
+  padding: 0;
+  font-size: inherit;
+}
 .agent-handoff .line-divider .text-button {
   padding: 0;
   font-size: 11px;

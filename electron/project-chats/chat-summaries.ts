@@ -65,6 +65,7 @@ export function chatSummary({
   setupMark: _staleSetupMark,
   peerMark: _stalePeerMark,
   model: _staleModel,
+  hasCodexSession: _staleHasCodex,
   asking,
   startingAgent,
   ...summary
@@ -98,6 +99,7 @@ export function chatSummary({
     ...(setup ? { setupMark: `${setup.state}:${setup.at}` } : {}),
     ...(peerMessages?.length ? { peerMark: peerMessages.at(-1)!.id } : {}),
     ...(open ? { asking: true as const } : {}),
+    ...(sessions?.codex?.thread ? { hasCodexSession: true as const } : {}),
     ...reviewSummary(reviews),
     empty: !messages.length && !scheduled?.length,
   };

@@ -16,8 +16,9 @@ export function claudeSlug(path: string) {
 
 /**
  * Where a session ran and whether it came from the `claude` command in a
- * terminal or the Claude app, from the first fields that say so. They are matched in the raw
- * text: a long first prompt can leave its line unfinished in the head read.
+ * terminal, the Claude app or its VS Code extension, from the first fields
+ * that say so. They are matched in the raw text: a long first prompt can
+ * leave its line unfinished in the head read.
  */
 export function claudeOrigin(text: string) {
   const entrypoint = /"entrypoint":"([^"]*)"/.exec(text)?.[1];
@@ -30,6 +31,8 @@ export function claudeOrigin(text: string) {
       terminal: entrypoint === "cli",
       // The Claude app runs Claude Code too and keeps its sessions in the same place.
       ...(entrypoint === "claude-desktop" ? { app: true as const } : {}),
+      // The VS Code extension sets CLAUDE_CODE_ENTRYPOINT to "claude-vscode".
+      ...(entrypoint === "claude-vscode" ? { vscode: true as const } : {}),
     };
   } catch {
     return;

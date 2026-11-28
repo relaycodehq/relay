@@ -6,6 +6,7 @@ import type {
   ProjectChatSend,
 } from "../../shared/projects";
 import { linksInstructions, threadLinks } from "../../shared/projects";
+import { vsCodeCodexChat } from "../../shared/terminal-sessions";
 import { goalChanged } from "../../shared/goal";
 import { advisorRoute } from "../../shared/advisor";
 import { agentRuntime } from "../agents";
@@ -27,7 +28,7 @@ import {
 import { agentJob } from "./chat-turn";
 import type { ChatCore } from "./core";
 import { peerSendsOf } from "./peer-sends";
-import { sessionFor } from "./sessions";
+import { agentSession, sessionFor } from "./sessions";
 import { predictFor, watchFor } from "./turn-check";
 import type { TurnSnapshot } from "./turn-snapshot";
 import type { TurnDeps, TurnState } from "./turn-state";
@@ -100,6 +101,10 @@ export async function turnOptions(
       key: t.sessionKey,
       id: sessionId,
       fork: t.fork?.point,
+      name: codexThreadName(t),
+      onNamed: (name: string) => {
+        sessionFor(chat, t.provider, t.replyTo).named = name;
+      },
       onPoint: (at: string) => {
         t.point = at;
       },
@@ -110,6 +115,23 @@ export async function turnOptions(
       onUnprompted: () => host.unprompted(chat, root, t.provider, t.replyTo),
     },
   };
+}
+
+/**
+ * What the thread's Codex conversation is called in VS Code and the Codex
+ * app, which list it: the thread's title, marked as Relay's. A VS Code chat
+ * the thread carries on itself keeps the name VS Code gave it.
+ */
+function codexThreadName({ chat, provider, replyTo }: TurnState) {
+  const from = chat.fromTerminal;
+  const vsCodeChatItself =
+    !!from && vsCodeCodexChat(from) && from.how === "resumed";
+  if (provider !== "codex" || replyTo || vsCodeChatItself) return undefined;
+  const title = chat.title.replace(/(?: \(Relay\))+$/, "");
+  const name = `${title} (Relay)`;
+  return agentSession(chat, provider, replyTo).named === name
+    ? undefined
+    : name;
 }
 
 /** Images and audio clips this turn's user message carries to the agent. */

@@ -98,6 +98,8 @@ export interface ProjectChat extends ChatSummary {
 export interface AgentSession {
   thread?: string;
   through?: string;
+  /** What Relay last named this conversation in its agent's app or editor. */
+  named?: string;
 }
 
 type AgentSessions = Partial<Record<AgentProvider, AgentSession>>;

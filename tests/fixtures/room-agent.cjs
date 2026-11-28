@@ -46,6 +46,8 @@ const capture = process.env.RELAY_AGENT_CAPTURE;
 const turnMs = Number(process.env.RELAY_AGENT_TURN_MS) || 300;
 // A title that takes its time, like a real model's.
 const titleMs = Number(process.env.RELAY_FIXTURE_TITLE_MS) || 0;
+// Whether this server brought back a thread RELAY_FIXTURE_ARCHIVED archives.
+let codexUnarchived = false;
 function record(data) {
   if (capture)
     fs.appendFileSync(
@@ -633,6 +635,36 @@ if (args.includes("--permission-prompt-tool")) {
     else if (m.method === "experimentalFeature/enablement/set") {
       record({ features: m.params.enablement });
       send({ id: m.id, result: {} });
+    } else if (m.method === "thread/name/set") {
+      record({ provider: "codex", named: m.params });
+      if (process.env.RELAY_FIXTURE_CODEX_NAME_ECHO)
+        send({
+          method: "thread/name/updated",
+          params: { threadId: m.params.threadId, threadName: m.params.name },
+        });
+      send({ id: m.id, result: {} });
+    } else if (m.method === "thread/archive") {
+      if (process.env.RELAY_FIXTURE_CODEX_ARCHIVE_BUSY) {
+        send({
+          id: m.id,
+          error: {
+            code: -32600,
+            message:
+              "thread " + m.params.threadId + " already has an active writer",
+          },
+        });
+      } else {
+        codexUnarchived = false;
+        record({ provider: "codex", archived: m.params });
+        send({ id: m.id, result: {} });
+      }
+    } else if (m.method === "thread/delete") {
+      record({ provider: "codex", deleted: m.params });
+      send({ id: m.id, result: {} });
+    } else if (m.method === "thread/unarchive") {
+      record({ provider: "codex", unarchived: m.params });
+      codexUnarchived = true;
+      send({ id: m.id, result: { thread: { id: m.params.threadId } } });
     }
     // Codex 0.160 reads a thread's goal; these threads set none.
     else if (m.method === "thread/goal/get")
@@ -643,6 +675,21 @@ if (args.includes("--permission-prompt-tool")) {
       m.method === "thread/fork"
     ) {
       record({ provider: "codex", thread: m.params, method: m.method });
+      // A thread archived in Codex, until a client brings it back.
+      if (
+        process.env.RELAY_FIXTURE_ARCHIVED &&
+        !codexUnarchived &&
+        (m.method === "thread/fork" || m.method === "thread/resume")
+      ) {
+        send({
+          id: m.id,
+          error: {
+            code: -32600,
+            message: `session ${m.params.threadId} is archived. Run \`codex unarchive ${m.params.threadId}\` to unarchive it first.`,
+          },
+        });
+        return;
+      }
       if (
         process.env.RELAY_FIXTURE_MISSING_ROLLOUT &&
         (m.method === "thread/fork" || m.method === "thread/resume")

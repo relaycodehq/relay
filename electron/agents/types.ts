@@ -187,6 +187,10 @@ export interface AgentOptions {
     id?: string;
     /** With no `id` yet: start as a copy of this session, cut after the point. */
     fork?: ForkPoint;
+    /** What the conversation is called in the agent's own app or editor, which Codex lists. */
+    name?: string;
+    /** The agent accepted `name`, so a later reconnect won't overwrite a user's rename there. */
+    onNamed?: (name: string) => void | Promise<void>;
     onId: (id: string) => Promise<void>;
     /** Where the session stands after this turn, for a later `fork`. */
     onPoint?: (at: string) => void;

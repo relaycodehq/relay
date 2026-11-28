@@ -23,6 +23,8 @@ import { turnOptions, type TurnOptions } from "./turn-options";
 import { TurnSnapshot } from "./turn-snapshot";
 import type { Fork, TurnRunnerHost, TurnState } from "./turn-state";
 import { errorMessage } from "../../shared/error-message";
+import { vsCodeCodexChat } from "../../shared/terminal-sessions";
+import { archiveCodexThread, relaysCodexThread } from "./codex-archive";
 
 export type { TurnRunnerHost } from "./turn-state";
 
@@ -301,6 +303,7 @@ export class TurnRunner {
     const { thread } = agentSession(chat, provider, input.parentId);
     if (done.status === "complete" && point && thread)
       done.forkPoint = { thread, at: point };
+    if (point) done.agentTurn = point;
   }
 
   private async fail(
@@ -312,6 +315,7 @@ export class TurnRunner {
     const failed = answer.message;
     const stopped = abort.signal.aborted;
     failed.status = stopped ? "cancelled" : "failed";
+    if (t.point) failed.agentTurn = t.point;
     if (stopped) delete failed.error;
     else await this.explainFailure(t, e);
     if (failed.status === "failed" && failed.compactedCold)
@@ -397,8 +401,45 @@ export class TurnRunner {
     await this.core.storage.save(chat, { holdSummary: true });
     // The agents the turn ran outlive the session that followed them.
     void this.core.sessions.keepSubagents(chat.id);
+    // Codex lets one program at a time write to a thread: let VS Code have it,
+    // or Codex's archive, which the run brought it out of.
+    const archivedAgain = backToCodexArchive(t);
+    if (writesVsCodeChat(t) || archivedAgain)
+      await agentRuntime(provider)
+        .closeSession(t.sessionKey)
+        .catch(() => {});
+    if (archivedAgain) this.rearchive(chat.id);
     if (t.limit) this.host.limited(chat.id, ended.id, t.limit);
     if (ended.status === "complete" && rules.titles && !replyTo && t.first)
       this.titles.generate(chat, input.choice, ended);
   }
+
+  private rearchive(id: string) {
+    // An Undo already waiting for this thread gets to restore it first.
+    void this.core
+      .control(id, async () => {
+        const chat = await this.core.storage.load(id);
+        if (chat.archivedAt) await archiveCodexThread(chat, true);
+      })
+      .catch((e) => console.warn("Could not rearchive a Codex thread:", e));
+  }
+}
+
+/** A Codex turn on the main conversation of an archived thread, which Codex keeps archived with it. */
+function backToCodexArchive({ chat, provider, replyTo }: TurnState) {
+  const ownConversation = !!relaysCodexThread(chat);
+  return (
+    provider === "codex" && !replyTo && !!chat.archivedAt && ownConversation
+  );
+}
+
+/**
+ * A Codex turn on the main conversation of a thread that carries on a VS Code
+ * chat itself, which VS Code may want to write to next.
+ */
+function writesVsCodeChat({ chat, provider, replyTo }: TurnState) {
+  const from = chat.fromTerminal;
+  const carriesChatItself =
+    !!from && vsCodeCodexChat(from) && from.how === "resumed";
+  return carriesChatItself && provider === "codex" && !replyTo;
 }
