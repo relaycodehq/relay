@@ -10,6 +10,7 @@ import {
 import { acpProfiles, antigravityProfile, type AcpProfile } from "./profiles";
 import { runAcp } from "./run";
 import {
+  assertAcpCanMove,
   closeAcpSession,
   detachAcp,
   disposeAcp,
@@ -27,6 +28,11 @@ import { AcpRegistry, acpRegistry, registryProfile } from "./registry";
 export type { AcpProvider } from "./profiles";
 export { configureAntigravity } from "../antigravity";
 export { AcpRegistry, acpRegistry, configureAcpRegistry } from "./registry";
+export { workspaceMoveStop } from "./sessions";
+
+export function assertAntigravityCanMove(keys: readonly string[]) {
+  assertAcpCanMove(acpProfiles.antigravity, keys);
+}
 
 /** Who `provider` is signed in as, for an ACP agent Relay signs in; undefined when it can't tell. */
 export const acpAccount = async (provider: AgentProvider) =>
@@ -79,9 +85,10 @@ function profileRuntime(profile: AcpProfile): AgentRuntime {
   };
   return {
     run: async (options) => runAcp(await selected(options.account), options),
-    closeSession: (key) => {
-      if (profile.provider === "antigravity") antigravitySubagents.drop(key);
-      return closeAcpSession(profile, key);
+    closeSession: (key, options) => {
+      if (profile.provider === "antigravity" && !options?.waitForExit)
+        antigravitySubagents.drop(key);
+      return closeAcpSession(profile, key, options?.waitForExit);
     },
     ...(profile.provider === "antigravity"
       ? { subagents: (key: string) => antigravitySubagents.get(key) }
