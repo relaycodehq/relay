@@ -128,14 +128,14 @@ function chatsFromOtherApps(
       id: "codex-vscode-link",
       category: "threads",
       section: "Chats from other apps",
-      title: "Open Codex threads in VS Code",
+      title: "Open Relay threads in VS Code",
       description:
-        "Every Codex thread shows Continue in VS Code above its composer. Relay lets go of the thread first, so VS Code can carry it on without reloading its window.",
+        "Every Codex and Claude thread shows Continue in VS Code above its composer. Relay lets go of the thread first so VS Code can carry on the conversation.",
       keywords:
-        "vscode vs code codex open thread chat link button continue editor extension",
+        "vscode vs code codex claude open thread chat link button continue editor extension",
       render: () => (
         <Switch
-          label="Open Codex threads in VS Code"
+          label="Open Relay threads in VS Code"
           checked={codexLink}
           onChange={setCodexVsCodeLink}
         />

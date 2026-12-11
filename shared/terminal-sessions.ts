@@ -91,17 +91,18 @@ export function sharedWithVsCode(thread: {
 
 /**
  * Whether VS Code can open the thread's conversation:
- * - A VS Code Codex chat (original, or a copy once Codex has answered here)
- * - A VS Code Claude chat carried on as the original (Anthropic's extension
- *   hides programmatic `sdk-ts` sessions, so Claude copies stay in Relay)
+ * - A VS Code Codex or Claude chat carried on as the original, or a copy once
+ *   its agent has created a session here.
  */
 export function opensInVsCode(thread: {
   fromTerminal?: FromTerminal;
   hasCodexSession?: true;
+  hasClaudeSession?: true;
 }) {
   const from = thread.fromTerminal;
   if (!from || !vsCodeChat(from)) return false;
-  if (from.provider === "claude") return from.how === "resumed";
+  if (from.provider === "claude")
+    return from.how === "resumed" || !!thread.hasClaudeSession;
   return from.how === "resumed" || !!thread.hasCodexSession;
 }
 
@@ -109,11 +110,13 @@ export function opensInVsCode(thread: {
 export function catchesUpFromVsCode(thread: {
   fromTerminal?: FromTerminal;
   hasCodexSession?: true;
+  hasClaudeSession?: true;
   openedInVsCode?: true;
 }) {
   return (
     carriesVsCodeChat(thread.fromTerminal) ||
-    (!!thread.openedInVsCode && !!thread.hasCodexSession)
+    (!!thread.openedInVsCode &&
+      (!!thread.hasCodexSession || !!thread.hasClaudeSession))
   );
 }
 

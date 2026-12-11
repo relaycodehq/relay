@@ -1,9 +1,83 @@
 // Claude Code keeps each session as `<config>/projects/<slug>/<id>.jsonl`,
 // one entry per line, chained by `parentUuid`.
+import { readFile, rename, unlink, writeFile } from "node:fs/promises";
 import type { ChatMessage } from "../../shared/projects";
 import { claudeActivity } from "../agents/activity";
 import { eachLine, parsed } from "./scan";
 import { Transcript, type Imported } from "./transcript";
+
+const VSCODE_HEAD_BYTES = 65_536;
+const ENTRYPOINT_FIELD = /"entrypoint":"([^"]*)"/;
+const PROGRAMMATIC_ENTRYPOINTS = new Set(["sdk-ts", "sdk-cli", "sdk-py"]);
+
+/**
+ * Makes a Relay-started Claude session visible to VS Code's Claude Code
+ * extension: the extension hides sessions whose first head `entrypoint` (or
+ * last tail `entrypoint` if the head has none) is `sdk-ts`/`sdk-cli`/`sdk-py`.
+ * Replacing that marker with `"relay"` keeps `/resume` clean and lets VS Code
+ * open the session directly. Appends a `custom-title` once if none exists.
+ */
+export async function exposeClaudeSessionToVsCode(
+  path: string,
+  sessionId: string,
+  title?: string,
+) {
+  const raw = await readFile(path, "utf8");
+  let out = raw;
+  const head = out.slice(0, VSCODE_HEAD_BYTES);
+  const first = ENTRYPOINT_FIELD.exec(head);
+  if (first) {
+    if (PROGRAMMATIC_ENTRYPOINTS.has(first[1]!)) {
+      out =
+        head.slice(0, first.index) +
+        '"entrypoint":"relay"' +
+        head.slice(first.index + first[0].length) +
+        out.slice(VSCODE_HEAD_BYTES);
+    }
+  } else {
+    const tailAt = Math.max(0, out.length - VSCODE_HEAD_BYTES);
+    const tail = out.slice(tailAt);
+    const matches = [...tail.matchAll(new RegExp(ENTRYPOINT_FIELD, "g"))];
+    const last = matches.at(-1);
+    if (
+      last &&
+      last.index !== undefined &&
+      PROGRAMMATIC_ENTRYPOINTS.has(last[1]!)
+    ) {
+      out =
+        out.slice(0, tailAt + last.index) +
+        '"entrypoint":"relay"' +
+        out.slice(tailAt + last.index + last[0].length);
+    }
+  }
+  const cleanTitle = title
+    ?.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const worthNaming =
+    cleanTitle &&
+    cleanTitle.toLowerCase() !== "new thread" &&
+    !out.includes('"type":"custom-title"');
+  if (worthNaming) {
+    const prefix = out.length && !out.endsWith("\n") ? "\n" : "";
+    const line = JSON.stringify({
+      type: "custom-title",
+      customTitle: `${cleanTitle} (Relay)`,
+      sessionId,
+    });
+    out = `${out}${prefix}${line}\n`;
+  }
+  if (out === raw) return false;
+  const tmp = `${path}.${process.pid}.${Date.now()}.relay-tmp`;
+  try {
+    await writeFile(tmp, out, "utf8");
+    await rename(tmp, path);
+    return true;
+  } catch (err) {
+    await unlink(tmp).catch(() => {});
+    throw err;
+  }
+}
 
 /** Claude Code's folder name for a working folder (its `projects/` slug). */
 export function claudeSlug(path: string) {

@@ -67,6 +67,7 @@ export function chatSummary({
   peerMark: _stalePeerMark,
   model: _staleModel,
   hasCodexSession: _staleHasCodex,
+  hasClaudeSession: _staleHasClaude,
   asking,
   startingAgent,
   ...summary
@@ -101,6 +102,7 @@ export function chatSummary({
     ...(peerMessages?.length ? { peerMark: peerMessages.at(-1)!.id } : {}),
     ...(open ? { asking: true as const } : {}),
     ...(sessions?.codex?.thread ? { hasCodexSession: true as const } : {}),
+    ...(sessions?.claude?.thread ? { hasClaudeSession: true as const } : {}),
     ...reviewSummary(reviews),
     empty: !messages.length && !scheduled?.length,
   };

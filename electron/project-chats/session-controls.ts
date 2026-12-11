@@ -1,8 +1,5 @@
 import type { ProjectChat } from "../../shared/projects";
-import {
-  carriesVsCodeChat,
-  sharedWithVsCode,
-} from "../../shared/terminal-sessions";
+import { sharedWithVsCode } from "../../shared/terminal-sessions";
 import type { ChatCore } from "./core";
 import { assertHere } from "./handoff";
 import { reloadSessions } from "./session-reload";
@@ -17,14 +14,19 @@ function codexThreadForVsCode(chat: ProjectChat) {
   return chat.sessions?.codex?.thread;
 }
 
-/** The Claude conversation VS Code can open: only an original VS Code Claude chat. */
-function claudeSessionForVsCode(chat: ProjectChat) {
-  if (
-    !carriesVsCodeChat(chat.fromTerminal) ||
-    chat.fromTerminal?.provider !== "claude"
-  )
-    return undefined;
-  return chat.sessions?.claude?.thread;
+/** Which agent's VS Code extension should open `chat` when both sessions exist. */
+export function vsCodeTargetProvider(
+  chat: ProjectChat,
+): "claude" | "codex" | undefined {
+  const hasClaude = !!chat.sessions?.claude?.thread;
+  const hasCodex = !!chat.sessions?.codex?.thread;
+  if (hasClaude && !hasCodex) return "claude";
+  if (hasCodex && !hasClaude) return "codex";
+  if (!hasClaude && !hasCodex) return undefined;
+  const last = [...chat.messages]
+    .reverse()
+    .find((m) => m.provider === "claude" || m.provider === "codex");
+  return last?.provider === "claude" ? "claude" : "codex";
 }
 
 /** Whether Relay wrote any message after the thread came from or synced with VS Code. */
@@ -75,7 +77,7 @@ function handOverCodex(core: ChatCore, id: string) {
   });
 }
 
-/** Hands either a Codex conversation or an original VS Code Claude chat over to VS Code. */
+/** Hands a Codex or Claude conversation over to its VS Code extension. */
 function handOverToVsCode(
   core: ChatCore,
   terminal: TerminalContinue,
@@ -91,13 +93,22 @@ function handOverToVsCode(
     assertHere(chat);
     const folder =
       chat.worktree?.path ?? (await core.projects.root(chat.projectId));
-    const claudeSession = claudeSessionForVsCode(chat);
+    const provider = vsCodeTargetProvider(chat);
+    const claudeSession =
+      provider === "claude" ? chat.sessions?.claude?.thread : undefined;
     if (claudeSession) {
       await core.sessions.letGo(id, "claude");
+      await terminal
+        .exposeClaudeToVsCode(folder, claudeSession, chat.title)
+        .catch(() => {});
+      const newlyShared = !sharedWithVsCode(chat);
+      if (newlyShared) chat.vsCodeSince = Date.now();
       const staleOpen =
+        !newlyShared &&
         relayWroteLatest(chat) &&
         (await terminal.isClaudeOpenInVsCode(claudeSession));
-      if (!chat.vsCodeHeld) {
+      if (!chat.openedInVsCode || !chat.vsCodeHeld || newlyShared) {
+        chat.openedInVsCode = true;
         chat.vsCodeHeld = true;
         await core.storage.save(chat);
       }
@@ -135,7 +146,9 @@ function vsCodeReloadTarget(
     assertHere(chat);
     const folder =
       chat.worktree?.path ?? (await core.projects.root(chat.projectId));
-    const claudeSession = claudeSessionForVsCode(chat);
+    const provider = vsCodeTargetProvider(chat);
+    const claudeSession =
+      provider === "claude" ? chat.sessions?.claude?.thread : undefined;
     return {
       folder,
       codexThread: claudeSession ? undefined : codexThreadForVsCode(chat),

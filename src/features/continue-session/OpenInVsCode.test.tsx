@@ -41,6 +41,7 @@ const show = (
   hasCodexSession = true,
   fromTerminal?: FromTerminal,
   openedInVsCode?: true,
+  hasClaudeSession?: true,
 ) =>
   act(() =>
     root.render(
@@ -50,6 +51,7 @@ const show = (
             ? {
                 id: chatId,
                 ...(hasCodexSession ? { hasCodexSession: true } : {}),
+                ...(hasClaudeSession ? { hasClaudeSession: true } : {}),
                 ...(fromTerminal ? { fromTerminal } : {}),
                 ...(openedInVsCode ? { openedInVsCode } : {}),
               }
@@ -83,7 +85,7 @@ it("offers Continue in VS Code above the composer on VS Code-linked threads and 
   expect(container.textContent).toBe("Continue in VS Code");
   show("codex", "t1", false);
   expect(container.textContent).toBe("");
-  // Claude VS Code original chats show the button, while ordinary Claude chats do not.
+  // Claude VS Code original chats show the button; ordinary Claude chats show it when opted in and a session exists.
   show("claude", "t1", false, {
     provider: "claude",
     session: "c1",
@@ -93,14 +95,19 @@ it("offers Continue in VS Code above the composer on VS Code-linked threads and 
     through: "m1",
   });
   expect(container.textContent).toBe("Continue in VS Code");
-  show("claude", "t1");
+  show("claude", "t1", false, undefined, undefined, true);
+  expect(container.textContent).toBe("Continue in VS Code");
+  show("claude", "t1", true);
   expect(container.textContent).toBe("");
+  act(() => setCodexVsCodeLink(false));
+  show("claude", "t1", false, undefined, true, true);
+  expect(container.textContent).toBe("Continue in VS Code");
   // No thread yet: nothing to open.
   show("codex");
   expect(container.textContent).toBe("");
 });
 
-it("uses Claude-specific hint text on VsCodeLockStrip for VS Code Claude threads", () => {
+it("uses Claude-specific hint text on VsCodeLockStrip for VS Code and Relay-started Claude threads", () => {
   act(() =>
     root.render(
       <VsCodeLockStrip
@@ -116,6 +123,22 @@ it("uses Claude-specific hint text on VsCodeLockStrip for VS Code Claude threads
             vscode: true,
             through: "m1",
           },
+        }}
+      />,
+    ),
+  );
+  expect(container.textContent).toContain(
+    "you can send here; reload VS Code to see new turns there",
+  );
+  act(() =>
+    root.render(
+      <VsCodeLockStrip
+        chat={{
+          id: "t2",
+          updated: 20,
+          vsCodeHeld: true,
+          provider: "claude",
+          hasClaudeSession: true,
         }}
       />,
     ),

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -15,6 +15,7 @@ import {
   claudeSummary,
   claudeTranscript,
   claudeTurns as parseClaudeTurns,
+  exposeClaudeSessionToVsCode,
 } from "./claude";
 
 it("names a folder the way Claude Code does, hashing very long paths", () => {
@@ -314,6 +315,51 @@ it("parses finished turns for catch-up and marks Relay sdk-ts turns", async () =
         ],
       },
     ]);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+it("exposes a Relay sdk-ts Claude session to VS Code by patching its head entrypoint and adding a title once", async () => {
+  const home = await mkdtemp(join(tmpdir(), "relay-claude-"));
+  try {
+    const entries = claudeTurns([
+      { prompt: "First", answer: "One" },
+      { prompt: "Second", answer: "Two" },
+    ]);
+    const path = await writeClaudeSession(home, "/repo", "s-relay", entries, {
+      entrypoint: "sdk-ts",
+    });
+
+    expect(
+      await exposeClaudeSessionToVsCode(path, "s-relay", "Fix cache"),
+    ).toBe(true);
+    const patched = await readFile(path, "utf8");
+    // Only the first head entrypoint becomes "relay"; later turns stay "sdk-ts" for catch-up deduping.
+    expect(patched.match(/"entrypoint":"relay"/g)).toHaveLength(1);
+    expect(patched.includes('"entrypoint":"sdk-ts"')).toBe(true);
+    expect(patched).toContain('"customTitle":"Fix cache (Relay)"');
+    // Relay's own /resume still skips "relay" entrypoint sessions.
+    expect(claudeOrigin(patched)).toEqual({ cwd: "/repo", terminal: false });
+    // Calling a second time is a no-op and preserves any custom title.
+    expect(await exposeClaudeSessionToVsCode(path, "s-relay", "Renamed")).toBe(
+      false,
+    );
+
+    // If the head (>64KB) has no entrypoint at all, patches the last sdk-ts in the tail.
+    const bigPath = join(home, "big.jsonl");
+    const bigLine = JSON.stringify({
+      type: "summary",
+      pad: "x".repeat(70_000),
+    });
+    const tailLine = JSON.stringify({
+      type: "user",
+      entrypoint: "sdk-ts",
+      message: { content: "Hi" },
+    });
+    await writeFile(bigPath, `${bigLine}\n${tailLine}\n`);
+    expect(await exposeClaudeSessionToVsCode(bigPath, "s-big")).toBe(true);
+    expect(await readFile(bigPath, "utf8")).toContain('"entrypoint":"relay"');
   } finally {
     await rm(home, { recursive: true, force: true });
   }

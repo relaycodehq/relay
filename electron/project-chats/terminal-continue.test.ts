@@ -1261,3 +1261,63 @@ it("continues a VS Code Claude chat in place, catches up VS Code turns, and trac
     ["assistant", "VS Code reply", "vscode"],
   ]);
 });
+
+it("hands a Relay-started Claude thread over to VS Code, patches its JSONL, and catches up VS Code replies", async () => {
+  const claudeHome = join(root, "claude-home");
+  const id = "fixture-claude";
+  const chat = await chats.create(projectId, { kind: "project" });
+  await chats.rename(chat.id, "Investigate cache");
+  await sendAndSettle(chat.id, "claude");
+  const summary = chats.list(projectId).find((c) => c.id === chat.id);
+  expect(summary?.hasClaudeSession).toBe(true);
+
+  // Write the sdk-ts JSONL that real Claude CLI produces for the Relay turn.
+  const jsonlPath = await writeClaudeSession(
+    claudeHome,
+    repo,
+    id,
+    claudeTurns([{ prompt: "RELAY next", answer: "Relay initial answer" }]),
+    { entrypoint: "sdk-ts" },
+  );
+
+  const handover = await chats.sessionControls.handOverToVsCode(chat.id);
+  expect(handover).toMatchObject({
+    provider: "claude",
+    sessionId: id,
+    needsReloadFirst: false,
+  });
+  const afterHandover = await chats.get(chat.id);
+  expect(afterHandover.openedInVsCode).toBe(true);
+  expect(afterHandover.vsCodeHeld).toBe(true);
+  expect(afterHandover.vsCodeSince).toBeTypeOf("number");
+
+  // The JSONL head is now exposed to VS Code and titled after the Relay thread.
+  const patched = await readFile(jsonlPath, "utf8");
+  expect(patched).toContain('"entrypoint":"relay"');
+  expect(patched).toContain('"customTitle":"Investigate cache (Relay)"');
+
+  // VS Code appends a follow-up turn; catch-up brings only the VS Code turn into Relay.
+  const grown = claudeTurns([
+    { prompt: "RELAY next", answer: "Relay initial answer" },
+    { prompt: "Follow-up from VS Code", answer: "Answer from VS Code" },
+  ]);
+  const later = Date.now() + 1000;
+  for (let i = 8; i < grown.length; i++)
+    grown[i] = {
+      ...grown[i],
+      entrypoint: "claude-vscode",
+      timestamp: new Date(later + i * 1000).toISOString(),
+    };
+  await writeClaudeSession(claudeHome, repo, id, grown, {
+    entrypoint: "relay",
+  });
+  const added = await chats.sessionControls.catchUpFromVsCode(chat.id);
+  expect(added).toBe(2);
+  const synced = await chats.get(chat.id);
+  expect(
+    synced.messages.slice(-2).map((m) => [m.role, m.body, m.writtenIn]),
+  ).toEqual([
+    ["user", "Follow-up from VS Code", "vscode"],
+    ["assistant", "Answer from VS Code", "vscode"],
+  ]);
+});

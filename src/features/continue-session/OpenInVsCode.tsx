@@ -50,7 +50,7 @@ export function OpenInVsCode({
 /**
  * Continue in VS Code at the right of the composer's row: always shown on
  * threads already linked to VS Code (the origin divider scrolls out of sight),
- * and on every Codex thread when Settings ask for it.
+ * and on every Codex or Claude thread when Settings ask for it.
  */
 export const ThreadVsCodeLink = memo(function ThreadVsCodeLink({
   chat,
@@ -58,15 +58,22 @@ export const ThreadVsCodeLink = memo(function ThreadVsCodeLink({
 }: {
   chat?: Pick<
     ChatSummary,
-    "id" | "fromTerminal" | "hasCodexSession" | "openedInVsCode"
+    | "id"
+    | "fromTerminal"
+    | "hasCodexSession"
+    | "hasClaudeSession"
+    | "openedInVsCode"
   >;
   agent?: AgentProvider;
 }) {
   const on = useCodexVsCodeLink();
   if (!chat?.id) return null;
-  const linked =
-    opensInVsCode(chat) || (!!chat.openedInVsCode && !!chat.hasCodexSession);
-  const optedIn = on && agent === "codex" && !!chat.hasCodexSession;
+  const hasSession = !!chat.hasCodexSession || !!chat.hasClaudeSession;
+  const linked = opensInVsCode(chat) || (!!chat.openedInVsCode && hasSession);
+  const optedIn =
+    on &&
+    ((agent === "codex" && !!chat.hasCodexSession) ||
+      (agent === "claude" && !!chat.hasClaudeSession));
   if (!linked && !optedIn) return null;
   return (
     <span className="thread-vscode-link">
@@ -111,7 +118,14 @@ export function VsCodeLockStrip({
 }: {
   chat: Pick<
     ChatSummary,
-    "id" | "updated" | "vsCodeHeld" | "running" | "fromTerminal"
+    | "id"
+    | "updated"
+    | "vsCodeHeld"
+    | "running"
+    | "provider"
+    | "fromTerminal"
+    | "hasClaudeSession"
+    | "hasCodexSession"
   >;
 }) {
   const key = `${chat.id}:${chat.updated}`;
@@ -123,7 +137,9 @@ export function VsCodeLockStrip({
   if (!chat.vsCodeHeld || chat.running || dismissedKey === key) return null;
   const active = notice.key === key ? notice.state : { kind: "idle" as const };
   const busy = active.kind === "reloading";
-  const isClaude = chat.fromTerminal?.provider === "claude";
+  const isClaude =
+    (chat.provider ?? chat.fromTerminal?.provider) === "claude" ||
+    (!!chat.hasClaudeSession && !chat.hasCodexSession);
 
   const reload = () => {
     setNotice({ key, state: { kind: "reloading" } });

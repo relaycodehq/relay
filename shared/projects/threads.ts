@@ -143,9 +143,11 @@ export interface ChatSummary {
   fromTerminal?: FromTerminal;
   /** The thread already has a Codex conversation of its own (live summary field). */
   hasCodexSession?: true;
+  /** The thread already has a Claude conversation of its own (live summary field). */
+  hasClaudeSession?: true;
   /** Handed over to VS Code via Open in VS Code, so Relay catches up turns written there. */
   openedInVsCode?: true;
-  /** VS Code may currently hold Codex's single-writer lock on this thread until its window reloads. */
+  /** VS Code may currently hold this thread open (Codex writer lock or live Claude tab). */
   vsCodeHeld?: true;
   /** Opened to import this app's history with an agent; its agent gets the import tools. */
   importFrom?: ImportApp;

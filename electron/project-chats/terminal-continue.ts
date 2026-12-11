@@ -324,6 +324,11 @@ export class TerminalContinue {
     return this.sessions.isClaudeOpenInVsCode(id);
   }
 
+  /** Makes a Relay-started Claude session visible to VS Code before opening it there. */
+  exposeClaudeToVsCode(root: string, id: string, title?: string) {
+    return this.sessions.exposeClaudeToVsCode(root, id, title);
+  }
+
   /** The threads carrying on the session, archived or not. */
   private threadsOf(
     projectId: string,

@@ -16,6 +16,7 @@ import {
   claudeSlug,
   claudeSummary,
   claudeTurns,
+  exposeClaudeSessionToVsCode,
   type ClaudeTurn,
 } from "./claude";
 import { ClaudeAppTitles } from "./claude-app";
@@ -206,36 +207,30 @@ export class TerminalSessions {
     return (await this.codexThreadStat(id))?.path;
   }
 
-  /** Configured home folders for `provider` (default home plus any extra accounts). */
+  /** Configured home folders for `provider` (default plus extra accounts). */
   async providerHomes(provider: TerminalAgent): Promise<string[]> {
-    const homes = await this.homes();
-    return [
-      ...new Set(
-        homes.filter((h) => h.provider === provider).map((h) => h.home),
-      ),
-    ];
+    const homes = (await this.homes()).filter((h) => h.provider === provider);
+    return [...new Set(homes.map((h) => h.home))];
   }
 
-  /** Configured Codex home folders (default home plus any extra accounts). */
   codexHomes() {
     return this.providerHomes("codex");
   }
 
   /** Whether VS Code's Claude Code extension currently has a live tab on `id`. */
   async isClaudeOpenInVsCode(id: string): Promise<boolean> {
-    const homes = await this.providerHomes("claude");
-    const open = await this.vsCodeOpen(homes).catch(() => new Set<string>());
+    const open = await this.vsCodeOpen(
+      await this.providerHomes("claude"),
+    ).catch(() => new Set<string>());
     return open.has(id);
   }
 
-  /**
-   * The finished turns in a Codex thread's rollout file; skips reading and
-   * parsing the file whenever its mtime and size haven't changed.
-   */
+  /** Finished turns in a Codex rollout, cached by `(mtime, size)`. */
   async codexThreadTurns(id: string) {
     const file = await this.codexThreadStat(id);
-    if (!file) return [];
-    return this.turns.get(file.path, (path) => codexTurns(path, id), file);
+    return file
+      ? this.turns.get(file.path, (p) => codexTurns(p, id), file)
+      : [];
   }
 
   private async claudeSessionStat(root: string, id: string) {
@@ -245,8 +240,7 @@ export class TerminalSessions {
       if (s?.isFile()) return { path: cached, mtime: s.mtimeMs, size: s.size };
       this.claudeFiles.delete(id);
     }
-    const roots = await projectRoots(root);
-    const [found] = await this.files(roots, {
+    const [found] = await this.files(await projectRoots(root), {
       provider: "claude",
       session: id,
     });
@@ -255,18 +249,19 @@ export class TerminalSessions {
     return { path: found.path, mtime: found.mtime, size: found.size };
   }
 
-  /**
-   * The finished turns in a Claude session's JSONL file; skips reading and
-   * parsing whenever its mtime and size haven't changed.
-   */
+  /** Finished turns in a Claude JSONL, cached by `(mtime, size)`. */
   async claudeSessionTurns(root: string, id: string) {
     const file = await this.claudeSessionStat(root, id);
-    if (!file) return [];
-    return this.claudeTurnCache.get(
-      file.path,
-      (path) => claudeTurns(path, id),
-      file,
-    );
+    return file
+      ? this.claudeTurnCache.get(file.path, (p) => claudeTurns(p, id), file)
+      : [];
+  }
+
+  /** Patches a Relay-started Claude session's JSONL so VS Code can open it. */
+  async exposeClaudeToVsCode(root: string, id: string, title?: string) {
+    const file = await this.claudeSessionStat(root, id);
+    if (!file) return false;
+    return exposeClaudeSessionToVsCode(file.path, id, title);
   }
 
   /** A listed session found again by its id, as it stands now; never by a path from the page. */
@@ -348,11 +343,9 @@ export class TerminalSessions {
   private async live(found: { file: File }[]) {
     const now = this.now();
     const claude = found.some(({ file }) => file.provider === "claude")
-      ? await this.open(
-          (await this.homes()).flatMap((h) =>
-            h.provider === "claude" ? [h.home] : [],
-          ),
-        ).catch(() => new Set<string>())
+      ? await this.open(await this.providerHomes("claude")).catch(
+          () => new Set<string>(),
+        )
       : new Set<string>();
     return (file: File, id: string) =>
       (file.provider === "claude" && claude.has(id)) ||

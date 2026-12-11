@@ -23,10 +23,7 @@ import { turnOptions, type TurnOptions } from "./turn-options";
 import { TurnSnapshot } from "./turn-snapshot";
 import type { Fork, TurnRunnerHost, TurnState } from "./turn-state";
 import { errorMessage } from "../../shared/error-message";
-import {
-  carriesVsCodeChat,
-  sharedWithVsCode,
-} from "../../shared/terminal-sessions";
+import { sharedWithVsCode } from "../../shared/terminal-sessions";
 import {
   archiveCodexThread,
   queueCodexArchive,
@@ -445,17 +442,15 @@ function backToCodexArchive({ chat, provider, replyTo }: TurnState) {
 }
 
 /**
- * A main-conversation turn on a thread shared with VS Code (Codex resumed or
- * handed over, or Claude resumed as the original), which VS Code may write to
- * next. Closing the agent session frees Codex's lock and keeps Claude from
- * holding a stale in-memory transcript.
+ * A main-conversation turn on a thread shared with VS Code (Codex or Claude,
+ * resumed as original or handed over), which VS Code may write to next.
+ * Closing the agent session frees Codex's lock and keeps Claude from holding
+ * a stale in-memory transcript.
  */
 function writesVsCodeChat({ chat, provider, replyTo }: TurnState) {
-  if (replyTo) return false;
-  if (provider === "codex") return sharedWithVsCode(chat);
   return (
-    provider === "claude" &&
-    carriesVsCodeChat(chat.fromTerminal) &&
-    chat.fromTerminal?.provider === "claude"
+    !replyTo &&
+    (provider === "codex" || provider === "claude") &&
+    sharedWithVsCode(chat)
   );
 }

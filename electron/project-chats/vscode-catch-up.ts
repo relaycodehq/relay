@@ -1,13 +1,11 @@
 import type { ChatMessage, ProjectChat } from "../../shared/projects";
-import {
-  carriesVsCodeChat,
-  sharedWithVsCode,
-} from "../../shared/terminal-sessions";
+import { sharedWithVsCode } from "../../shared/terminal-sessions";
 import type { TerminalSessions } from "../terminal-sessions";
 import type { ClaudeTurn } from "../terminal-sessions/claude";
 import type { CodexTurn } from "../terminal-sessions/codex";
 import { codexLockState } from "../vscode-bridge";
 import type { ChatCore } from "./core";
+import { vsCodeTargetProvider } from "./session-controls";
 import { sessionFor } from "./sessions";
 
 type ExternalTurn = Pick<CodexTurn, "id" | "startedAt" | "messages"> & {
@@ -46,9 +44,10 @@ async function catchUpClaude(
   id: string,
   claudeSession: string,
 ) {
-  const root = await core.projects.root(chat.projectId);
+  const folder =
+    chat.worktree?.path ?? (await core.projects.root(chat.projectId));
   const turns: ClaudeTurn[] = await sessions.claudeSessionTurns(
-    root,
+    folder,
     claudeSession,
   );
   const outside = newTurns(turns, chat);
@@ -94,16 +93,15 @@ export async function catchUpFromVsCodeHeld(
 ) {
   if (core.active.has(id) || core.active.hasSide(id)) return 0;
   const chat = await core.storage.load(id);
-  if (chat.sentTo) return 0;
-  const claudeSession = chat.sessions?.claude?.thread;
-  if (
-    claudeSession &&
-    carriesVsCodeChat(chat.fromTerminal) &&
-    chat.fromTerminal?.provider === "claude"
-  )
-    return catchUpClaude(core, sessions, chat, id, claudeSession);
+  if (chat.sentTo || !sharedWithVsCode(chat)) return 0;
+  const provider = vsCodeTargetProvider(chat);
+  if (provider === "claude") {
+    const claudeSession = chat.sessions?.claude?.thread;
+    if (claudeSession)
+      return catchUpClaude(core, sessions, chat, id, claudeSession);
+  }
   const codexThread = chat.sessions?.codex?.thread;
-  if (!codexThread || !sharedWithVsCode(chat)) return 0;
+  if (!codexThread) return 0;
   const turns = await sessions.codexThreadTurns(codexThread);
   const outside = newTurns(turns, chat);
   const added: ChatMessage[] = outside.flatMap((turn) =>

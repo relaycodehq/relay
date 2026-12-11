@@ -30,13 +30,19 @@ it("offers VS Code the conversation of a thread that carries on a VS Code Codex 
       hasCodexSession: true,
     }),
   ).toBe(false);
-  // A VS Code Claude copy cannot reopen in VS Code, only the original chat itself.
+  // A VS Code Claude copy opens in VS Code once Claude has created a session here.
   expect(
     opensInVsCode({
       fromTerminal: from({ provider: "claude", how: "forked" }),
       hasCodexSession: true,
     }),
   ).toBe(false);
+  expect(
+    opensInVsCode({
+      fromTerminal: from({ provider: "claude", how: "forked" }),
+      hasClaudeSession: true,
+    }),
+  ).toBe(true);
   expect(
     opensInVsCode({
       fromTerminal: from({ provider: "claude", how: "resumed" }),
@@ -65,6 +71,9 @@ it("shares and catches up from VS Code only for original VS Code chats and hande
   expect(sharedWithVsCode({})).toBe(false);
   expect(
     catchesUpFromVsCode({ openedInVsCode: true, hasCodexSession: true }),
+  ).toBe(true);
+  expect(
+    catchesUpFromVsCode({ openedInVsCode: true, hasClaudeSession: true }),
   ).toBe(true);
   expect(catchesUpFromVsCode({ openedInVsCode: true })).toBe(false);
   expect(catchesUpFromVsCode({ hasCodexSession: true })).toBe(false);
