@@ -14,6 +14,7 @@ import {
   claudeSlug,
   claudeSummary,
   claudeTranscript,
+  claudeTurns as parseClaudeTurns,
 } from "./claude";
 
 it("names a folder the way Claude Code does, hashing very long paths", () => {
@@ -72,6 +73,21 @@ it("keeps what the user typed and drops what Claude Code added", () => {
     ),
   ).toBe("/review main");
   expect(claudePrompt(user("<bash-input>ls</bash-input>"))).toBe("!ls");
+  expect(
+    claudePrompt(
+      user([
+        {
+          type: "text",
+          text: "<browser_instruction>chrome guide</browser_instruction>",
+        },
+        {
+          type: "text",
+          text: "<ide_opened_file>src/app.ts</ide_opened_file>",
+        },
+        { type: "text", text: "Fix the bug" },
+      ]),
+    ),
+  ).toBe("Fix the bug");
   for (const dropped of [
     user("<local-command-stdout>hi</local-command-stdout>"),
     user("[Request interrupted by user]"),
@@ -246,6 +262,58 @@ it("shows what the user typed while Claude worked, and nothing else that queued"
     expect(cut?.point.at).toBe("assistant-14");
     // Counted as a prompt in the list, too.
     expect((await claudeSummary(path)).turns).toBe(3);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+it("parses finished turns for catch-up and marks Relay sdk-ts turns", async () => {
+  const home = await mkdtemp(join(tmpdir(), "relay-claude-"));
+  try {
+    const entries = claudeTurns([
+      { prompt: "From VS Code", answer: "VS Code answer" },
+      { prompt: "From Relay", answer: "Relay answer" },
+      { prompt: "Back in VS Code", answer: "VS Code answer 2" },
+    ]);
+    // Second turn starts at index 8 and runs through index 15.
+    for (let i = 8; i < 16; i++)
+      entries[i] = { ...entries[i], entrypoint: "sdk-ts" };
+    const path = await writeClaudeSession(home, "/repo", "s1", entries, {
+      entrypoint: "claude-vscode",
+    });
+    const parsed = await parseClaudeTurns(path, "s1");
+    expect(
+      parsed.map((t) => ({
+        id: t.id,
+        fromRelay: Boolean(t.fromRelay),
+        bodies: t.messages.map((m) => [m.role, m.body]),
+      })),
+    ).toEqual([
+      {
+        id: "assistant-6",
+        fromRelay: false,
+        bodies: [
+          ["user", "From VS Code"],
+          ["assistant", "VS Code answer"],
+        ],
+      },
+      {
+        id: "assistant-14",
+        fromRelay: true,
+        bodies: [
+          ["user", "From Relay"],
+          ["assistant", "Relay answer"],
+        ],
+      },
+      {
+        id: "assistant-22",
+        fromRelay: false,
+        bodies: [
+          ["user", "Back in VS Code"],
+          ["assistant", "VS Code answer 2"],
+        ],
+      },
+    ]);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

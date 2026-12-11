@@ -6,7 +6,7 @@ import type {
   WorktreeStart,
 } from "../../../shared/projects";
 import {
-  vsCodeCodexChat,
+  vsCodeChat,
   type TerminalSession,
 } from "../../../shared/terminal-sessions";
 import { api } from "../../lib/api";
@@ -62,7 +62,7 @@ function sessionRefusal(
   const originalInWorktree =
     workspace === "worktree" &&
     way === "original" &&
-    vsCodeCodexChat(session) &&
+    vsCodeChat(session) &&
     !opensItsThread(session, way);
   if (originalInWorktree)
     return "Continuing the original VS Code chat needs Current checkout: pick Current checkout first, or switch to Continue a copy in Settings.";
@@ -73,7 +73,7 @@ function sessionRefusal(
 const sessionPick = (session: TerminalSession, way: ChatWay) => ({
   provider: session.provider,
   session: session.id,
-  ...(way === "original" && vsCodeCodexChat(session)
+  ...(way === "original" && vsCodeChat(session)
     ? { original: true as const }
     : {}),
 });

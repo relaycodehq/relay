@@ -83,11 +83,46 @@ it("offers Continue in VS Code above the composer on VS Code-linked threads and 
   expect(container.textContent).toBe("Continue in VS Code");
   show("codex", "t1", false);
   expect(container.textContent).toBe("");
+  // Claude VS Code original chats show the button, while ordinary Claude chats do not.
+  show("claude", "t1", false, {
+    provider: "claude",
+    session: "c1",
+    how: "resumed",
+    open: false,
+    vscode: true,
+    through: "m1",
+  });
+  expect(container.textContent).toBe("Continue in VS Code");
   show("claude", "t1");
   expect(container.textContent).toBe("");
   // No thread yet: nothing to open.
   show("codex");
   expect(container.textContent).toBe("");
+});
+
+it("uses Claude-specific hint text on VsCodeLockStrip for VS Code Claude threads", () => {
+  act(() =>
+    root.render(
+      <VsCodeLockStrip
+        chat={{
+          id: "t1",
+          updated: 10,
+          vsCodeHeld: true,
+          fromTerminal: {
+            provider: "claude",
+            session: "c1",
+            how: "resumed",
+            open: true,
+            vscode: true,
+            through: "m1",
+          },
+        }}
+      />,
+    ),
+  );
+  expect(container.textContent).toContain(
+    "you can send here; reload VS Code to see new turns there",
+  );
 });
 
 it("opens the thread in VS Code", async () => {

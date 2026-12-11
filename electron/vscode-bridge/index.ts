@@ -29,6 +29,8 @@ export interface ReloadVsCodeDeps {
   openExternal: (url: string) => Promise<void>;
   extensionsDir?: string;
   codexHomes?: () => Promise<string[]>;
+  /** Custom lock/open check (e.g. Claude VS Code tab); overrides `codexHomes` when set. */
+  checkState?: () => Promise<CodexLockState>;
   delay?: (ms: number) => Promise<void>;
   waitForLockMs?: number;
 }
@@ -114,27 +116,41 @@ async function ensureBridgeInstalled(
   return { token, installed: true };
 }
 
-/** Polls until Codex's writer lock for `threadId` clears or `timeoutMs` elapses. */
-async function waitForLockRelease(
-  codexHomes: string[],
-  threadId: string,
+/** Polls until the lock or open VS Code tab clears, or `timeoutMs` elapses. */
+async function waitForClear(
+  check: () => Promise<CodexLockState>,
   timeoutMs: number,
   delay: (ms: number) => Promise<void>,
 ): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const state = await codexLockState(codexHomes, threadId);
+    const state = await check();
     if (state === "clear") return true;
     if (state === "unknown") return false;
     await delay(250);
   }
-  return (await codexLockState(codexHomes, threadId)) === "clear";
+  return (await check()) === "clear";
+}
+
+/** Best-effort focus of the VS Code window holding `folder`, so a URI routes there. */
+export async function focusVsCodeFolder(
+  folder: string,
+  deps?: Pick<ReloadVsCodeDeps, "findCli" | "runCli" | "delay">,
+): Promise<boolean> {
+  const findCli = deps?.findCli ?? (() => findVsCodeCli());
+  const runCli = deps?.runCli ?? runVsCodeCli;
+  const delay = deps?.delay ?? sleep;
+  const cli = await findCli();
+  if (!cli) return false;
+  await runCli(cli, [folder], 15_000).catch(() => {});
+  await delay(250);
+  return true;
 }
 
 /**
  * Installs the tiny Relay VS Code Bridge extension if missing, focuses the
  * VS Code window that has `folder` open, triggers `workbench.action.reloadWindow`
- * via its URI handler, and waits briefly for Codex's writer lock to clear.
+ * via its URI handler, and waits briefly for the thread's lock or tab to clear.
  */
 export async function reloadVsCodeWindow(
   folder: string,
@@ -162,12 +178,14 @@ export async function reloadVsCodeWindow(
   await delay(installed ? 600 : 250);
   await deps.openExternal(bridgeReloadUrl(folder, token));
 
-  if (!codexThread || !deps.codexHomes)
-    return { installed, lockReleased: false };
-  const homes = await deps.codexHomes();
-  const lockReleased = await waitForLockRelease(
-    homes,
-    codexThread,
+  const check =
+    deps.checkState ??
+    (codexThread && deps.codexHomes
+      ? async () => codexLockState(await deps.codexHomes!(), codexThread)
+      : undefined);
+  if (!check) return { installed, lockReleased: false };
+  const lockReleased = await waitForClear(
+    check,
     deps.waitForLockMs ?? 7_000,
     delay,
   );

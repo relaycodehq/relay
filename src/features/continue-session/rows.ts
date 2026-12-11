@@ -4,7 +4,7 @@ import { errorMessage } from "../../../shared/error-message";
 import {
   continuesAsCopy,
   terminalAgents,
-  vsCodeCodexChat,
+  vsCodeChat,
   type TerminalSession,
 } from "../../../shared/terminal-sessions";
 import { timeAgo } from "../../lib/relative-date";
@@ -19,7 +19,7 @@ const when = (updated: number) =>
 function from(session: TerminalSession, way: ChatWay) {
   if (session.app)
     return `from the ${agentName(session.provider)} app, continues as a copy`;
-  if (vsCodeCodexChat(session) && way === "original")
+  if (vsCodeChat(session) && way === "original")
     return "from VS Code, continues the chat itself";
   if (session.vscode) return "from VS Code, continues as a copy";
   if (session.live) return "open in a terminal, continues as a copy";
@@ -30,7 +30,7 @@ function from(session: TerminalSession, way: ChatWay) {
 function inRelay(session: TerminalSession) {
   if (session.chatCopies) return "in Relay as a copy";
   // A VS Code chat could be either, so it says which.
-  if (vsCodeCodexChat(session)) return "in Relay as the chat itself";
+  if (vsCodeChat(session)) return "in Relay as the chat itself";
   return "in Relay";
 }
 
@@ -41,7 +41,7 @@ function inRelay(session: TerminalSession) {
  */
 export function opensItsThread(session: TerminalSession, way: ChatWay) {
   if (!session.chatId) return false;
-  const carriesOnTheChatItself = vsCodeCodexChat(session) && way === "original";
+  const carriesOnTheChatItself = vsCodeChat(session) && way === "original";
   return !(session.chatCopies && carriesOnTheChatItself);
 }
 
@@ -152,7 +152,7 @@ function sessionRow(
   const needsCheckout =
     worktreeBlocked &&
     way === "original" &&
-    vsCodeCodexChat(session) &&
+    vsCodeChat(session) &&
     !opensItsThread(session, way);
   const lead = needsCheckout
     ? "Pick Current checkout to continue the original · "

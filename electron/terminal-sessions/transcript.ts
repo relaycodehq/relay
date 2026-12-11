@@ -48,7 +48,7 @@ export class Transcript {
       created: this.after(at),
       provider: this.provider,
       version: 1,
-      ...(turn && this.provider === "codex" ? { agentTurn: turn } : {}),
+      ...(turn ? { agentTurn: turn } : {}),
     });
   }
 
@@ -101,7 +101,7 @@ export class Transcript {
   canCut(at: string) {
     if (!this.answer) return;
     this.point = at;
-    if (this.provider === "codex") this.answer.agentTurn = at;
+    this.answer.agentTurn = at;
   }
 
   /** The current answer's turn finished; the session may be cut after it. */

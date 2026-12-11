@@ -9,7 +9,7 @@ import type {
 import {
   continuesAsCopy,
   sessionOrigin,
-  vsCodeCodexChat,
+  vsCodeChat,
   type TerminalSession,
   type TerminalSessionPick,
 } from "../../shared/terminal-sessions";
@@ -87,7 +87,9 @@ export class TerminalContinue {
     sourceRoot?: string,
   ): Promise<ContinuedSession> {
     const wantsOriginal =
-      sourceRoot === undefined && !!pick.original && pick.provider === "codex";
+      sourceRoot === undefined &&
+      !!pick.original &&
+      (pick.provider === "codex" || pick.provider === "claude");
     const key = `${projectId}:${pick.provider}:${pick.session}:${wantsOriginal}`;
     const making = this.continuing.get(key);
     if (making) return { chat: (await making).chat, created: false };
@@ -163,12 +165,12 @@ export class TerminalContinue {
     if (!session)
       throw new Error("That session is no longer in this project's folder.");
     const importing = sourceRoot !== undefined;
-    const original = !importing && !!pick.original && vsCodeCodexChat(session);
+    const original = !importing && !!pick.original && vsCodeChat(session);
     if (original && workspace === "worktree")
       throw new Error(
         "Continuing the original VS Code chat needs Current checkout so both apps stay in the same folder.",
       );
-    // Only a VS Code Codex chat can open beside an existing copy; anything else reuses it.
+    // Only a VS Code chat can open beside an existing copy; anything else reuses it.
     if (!original) {
       const existing = this.continuedBy(projectId, session);
       if (existing) return { chat: existing, created: false };
@@ -260,7 +262,10 @@ export class TerminalContinue {
       chat.sessions = {
         [session.provider]: { thread: session.id, through: last.id },
       };
-      if (vsCodeCodexChat(session)) chat.vsCodeHeld = true;
+      // Codex can't report whether VS Code still holds it; Claude's session
+      // list tells us live whether a VS Code tab is open right now.
+      if (vsCodeChat(session) && (session.provider === "codex" || session.live))
+        chat.vsCodeHeld = true;
     } else if (cut) {
       last.forkPoint = cut.point;
       chat.forkedAt = last.id;
@@ -312,6 +317,11 @@ export class TerminalContinue {
   /** Configured Codex home folders for lock-file checks. */
   codexHomes() {
     return this.sessions.codexHomes();
+  }
+
+  /** Whether VS Code's Claude Code extension currently has a live tab on `id`. */
+  isClaudeOpenInVsCode(id: string) {
+    return this.sessions.isClaudeOpenInVsCode(id);
   }
 
   /** The threads carrying on the session, archived or not. */

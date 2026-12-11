@@ -15,9 +15,11 @@ import {
   claudeOrigin,
   claudeSlug,
   claudeSummary,
+  claudeTurns,
+  type ClaudeTurn,
 } from "./claude";
 import { ClaudeAppTitles } from "./claude-app";
-import { claudeOpen } from "./claude-open";
+import { claudeOpen, claudeVsCodeOpen } from "./claude-open";
 import {
   codexHistory,
   codexNames,
@@ -113,7 +115,9 @@ export class TerminalSessions {
   private summaries = new FileCache<{ title: string; turns: number }>();
   private names = new FileCache<Map<string, string>>();
   private codexFiles = new Map<string, string>();
+  private claudeFiles = new Map<string, string>();
   private turns = new FileCache<CodexTurn[]>();
+  private claudeTurnCache = new FileCache<ClaudeTurn[]>();
   private resolvedCwds = new Map<string, Promise<string | undefined>>();
 
   constructor(
@@ -122,6 +126,7 @@ export class TerminalSessions {
     private now = () => Date.now(),
     private open = claudeOpen,
     private appTitles = new ClaudeAppTitles(),
+    private vsCodeOpen = claudeVsCodeOpen,
   ) {}
 
   /** The project's terminal sessions, newest first. */
@@ -201,14 +206,26 @@ export class TerminalSessions {
     return (await this.codexThreadStat(id))?.path;
   }
 
-  /** Configured Codex home folders (default home plus any extra accounts). */
-  async codexHomes(): Promise<string[]> {
+  /** Configured home folders for `provider` (default home plus any extra accounts). */
+  async providerHomes(provider: TerminalAgent): Promise<string[]> {
     const homes = await this.homes();
     return [
       ...new Set(
-        homes.filter((h) => h.provider === "codex").map((h) => h.home),
+        homes.filter((h) => h.provider === provider).map((h) => h.home),
       ),
     ];
+  }
+
+  /** Configured Codex home folders (default home plus any extra accounts). */
+  codexHomes() {
+    return this.providerHomes("codex");
+  }
+
+  /** Whether VS Code's Claude Code extension currently has a live tab on `id`. */
+  async isClaudeOpenInVsCode(id: string): Promise<boolean> {
+    const homes = await this.providerHomes("claude");
+    const open = await this.vsCodeOpen(homes).catch(() => new Set<string>());
+    return open.has(id);
   }
 
   /**
@@ -219,6 +236,37 @@ export class TerminalSessions {
     const file = await this.codexThreadStat(id);
     if (!file) return [];
     return this.turns.get(file.path, (path) => codexTurns(path, id), file);
+  }
+
+  private async claudeSessionStat(root: string, id: string) {
+    const cached = this.claudeFiles.get(id);
+    if (cached) {
+      const s = await stat(cached).catch(() => undefined);
+      if (s?.isFile()) return { path: cached, mtime: s.mtimeMs, size: s.size };
+      this.claudeFiles.delete(id);
+    }
+    const roots = await projectRoots(root);
+    const [found] = await this.files(roots, {
+      provider: "claude",
+      session: id,
+    });
+    if (!found) return undefined;
+    this.claudeFiles.set(id, found.path);
+    return { path: found.path, mtime: found.mtime, size: found.size };
+  }
+
+  /**
+   * The finished turns in a Claude session's JSONL file; skips reading and
+   * parsing whenever its mtime and size haven't changed.
+   */
+  async claudeSessionTurns(root: string, id: string) {
+    const file = await this.claudeSessionStat(root, id);
+    if (!file) return [];
+    return this.claudeTurnCache.get(
+      file.path,
+      (path) => claudeTurns(path, id),
+      file,
+    );
   }
 
   /** A listed session found again by its id, as it stands now; never by a path from the page. */

@@ -106,13 +106,13 @@ function chatsFromOtherApps(
       id: "vscode-codex-chats",
       category: "threads",
       section: "Chats from other apps",
-      title: "Codex chats from VS Code",
+      title: "VS Code chats",
       description:
         vsCodeCodexChats === "copy"
           ? "/resume continues a copy named after the thread; the chat in VS Code stays as it was."
-          : "/resume writes to the VS Code chat itself, so both show the same conversation. Codex lets one app write at a time, and VS Code holds a chat it opened until its window reloads: run Developer: Reload Window there before writing here.",
+          : "/resume writes to the VS Code chat itself (Codex or Claude), so both show the same conversation. Codex holds a chat until VS Code reloads; Claude tabs stay in memory until closed or reloaded.",
       keywords:
-        "vscode vs code codex chat resume copy original fork continue import mirror sync same conversation",
+        "vscode vs code codex claude chat resume copy original fork continue import mirror sync same conversation",
       render: () => (
         <Segmented<ChatWay>
           value={vsCodeCodexChats}

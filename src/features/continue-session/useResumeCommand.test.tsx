@@ -113,7 +113,7 @@ it("lists a project's sessions on its own computer, which a worktree here can't 
   );
 });
 
-it("defaults to original for VS Code Codex sessions and respects copy when set", async () => {
+it("defaults to original for VS Code Codex and Claude sessions and respects copy when set", async () => {
   listed.mockResolvedValue([
     {
       provider: "codex",
@@ -153,12 +153,15 @@ it("defaults to original for VS Code Codex sessions and respects copy when set",
   expect(continued.mock.calls.map((c) => c[1])).toEqual([
     { provider: "codex", session: "vscode-codex-01", original: true },
     { provider: "codex", session: "terminal-codex-01" },
-    { provider: "claude", session: "vscode-claude-01" },
+    { provider: "claude", session: "vscode-claude-01", original: true },
   ]);
 
-  // Continuing the original VS Code chat in a worktree is blocked.
+  // Continuing the original VS Code chat in a worktree is blocked for both providers.
   await open(here, "worktree");
   expect(resume.command("resume", "codex:vscode-codex-01")).toContain(
+    "Current checkout",
+  );
+  expect(resume.command("resume", "claude:vscode-claude-01")).toContain(
     "Current checkout",
   );
   expect(continued).toHaveBeenCalledTimes(3);
@@ -167,9 +170,10 @@ it("defaults to original for VS Code Codex sessions and respects copy when set",
   act(() => setVsCodeCodexChats("copy"));
   await open(here, "worktree");
   resume.command("resume", "codex:vscode-codex-01");
+  resume.command("resume", "claude:vscode-claude-01");
   await act(() => new Promise((r) => setTimeout(r)));
-  expect(continued.mock.calls[3]?.[1]).toEqual({
-    provider: "codex",
-    session: "vscode-codex-01",
-  });
+  expect(continued.mock.calls.slice(3).map((c) => c[1])).toEqual([
+    { provider: "codex", session: "vscode-codex-01" },
+    { provider: "claude", session: "vscode-claude-01" },
+  ]);
 });

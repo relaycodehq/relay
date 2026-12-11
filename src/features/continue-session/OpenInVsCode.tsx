@@ -82,30 +82,37 @@ type ReloadNotice =
   | { kind: "manual" }
   | { kind: "error"; message: string };
 
-function lockStripDetail(notice: ReloadNotice) {
+function lockStripDetail(notice: ReloadNotice, isClaude: boolean) {
   switch (notice.kind) {
     case "reloading":
       return "reloading VS Code…";
     case "approve":
       return 'allow "Relay VS Code Bridge" in VS Code (check "Do not ask me again")';
     case "manual":
-      return "run Developer: Reload Window there before sending here";
+      return isClaude
+        ? "close its tab or run Developer: Reload Window in VS Code"
+        : "run Developer: Reload Window there before sending here";
     case "error":
       return notice.message;
     default:
-      return "reload it before sending here";
+      return isClaude
+        ? "you can send here; reload VS Code to see new turns there"
+        : "reload it before sending here";
   }
 }
 
 /**
- * Quiet reminder above the composer when VS Code may still hold Codex's
- * single-writer lock on this thread, with a one-click reload button backed by
- * Relay's tiny VS Code helper extension.
+ * Quiet reminder above the composer when VS Code may still hold the thread
+ * open (Codex's writer lock, or a live Claude Code tab), with a one-click
+ * reload button backed by Relay's tiny VS Code helper extension.
  */
 export function VsCodeLockStrip({
   chat,
 }: {
-  chat: Pick<ChatSummary, "id" | "updated" | "vsCodeHeld" | "running">;
+  chat: Pick<
+    ChatSummary,
+    "id" | "updated" | "vsCodeHeld" | "running" | "fromTerminal"
+  >;
 }) {
   const key = `${chat.id}:${chat.updated}`;
   const [dismissedKey, setDismissedKey] = useState<string>();
@@ -116,6 +123,7 @@ export function VsCodeLockStrip({
   if (!chat.vsCodeHeld || chat.running || dismissedKey === key) return null;
   const active = notice.key === key ? notice.state : { kind: "idle" as const };
   const busy = active.kind === "reloading";
+  const isClaude = chat.fromTerminal?.provider === "claude";
 
   const reload = () => {
     setNotice({ key, state: { kind: "reloading" } });
@@ -145,7 +153,7 @@ export function VsCodeLockStrip({
         <VsCodeMark size={14} />
         <span className="waiting-strip-text">
           <b>Thread is open in VS Code</b>
-          <span> · {lockStripDetail(active)}</span>
+          <span> · {lockStripDetail(active, isClaude)}</span>
         </span>
         <button
           type="button"

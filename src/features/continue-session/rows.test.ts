@@ -39,6 +39,9 @@ it("says the agent, when, how long, and what picking it will do", () => {
     sessionDetail(session({ provider: "codex", updated: NOW - 61_000 })),
   ).toBe("Codex · 1m ago · 14 turns · continues as a copy");
   expect(sessionDetail(session({ vscode: true }))).toBe(
+    "Claude · 2h ago · 14 turns · from VS Code, continues the chat itself",
+  );
+  expect(sessionDetail(session({ vscode: true }), "copy")).toBe(
     "Claude · 2h ago · 14 turns · from VS Code, continues as a copy",
   );
   // Already a thread: picking opens it, so whether it's live doesn't matter.

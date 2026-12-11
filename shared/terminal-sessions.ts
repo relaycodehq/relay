@@ -55,48 +55,64 @@ export const continuesAsCopy = (
 export const codexInVsCodeUrl = (threadId: string) =>
   `vscode://openai.chatgpt/local/${encodeURIComponent(threadId)}`;
 
+/** Where VS Code's Claude Code extension opens a Claude session in its workspace window. */
+export const claudeInVsCodeUrl = (sessionId: string) =>
+  `vscode://anthropic.claude-code/open?session=${encodeURIComponent(sessionId)}`;
+
+/** A Codex or Claude chat from VS Code, which Relay can carry on itself as well as copy. */
+export const vsCodeChat = (
+  session: Pick<TerminalSession, "provider" | "vscode">,
+) => !!session.vscode;
+
 /** A Codex chat from VS Code, which Relay can carry on itself as well as copy. */
 export const vsCodeCodexChat = (
   session: Pick<TerminalSession, "provider" | "vscode">,
 ) => session.provider === "codex" && !!session.vscode;
+
+/** Whether the thread carries on a VS Code chat itself (Codex or Claude), not a copy of it. */
+export const carriesVsCodeChat = (from: FromTerminal | undefined) =>
+  !!from && vsCodeChat(from) && from.how === "resumed";
 
 /** Whether the thread carries on a VS Code Codex chat itself, not a copy of it. */
 export const carriesVsCodeCodexChat = (from: FromTerminal | undefined) =>
   !!from && vsCodeCodexChat(from) && from.how === "resumed";
 
 /**
- * Whether this thread's Codex conversation is shared with VS Code: either it
- * carries on a VS Code chat itself, or Relay handed it over via Open in VS Code.
+ * Whether this thread's conversation is shared with VS Code: either it carries
+ * on a VS Code chat itself (Codex or Claude), or Relay handed a Codex thread
+ * over via Continue in VS Code.
  */
 export function sharedWithVsCode(thread: {
   fromTerminal?: FromTerminal;
   openedInVsCode?: true;
 }) {
-  return carriesVsCodeCodexChat(thread.fromTerminal) || !!thread.openedInVsCode;
+  return carriesVsCodeChat(thread.fromTerminal) || !!thread.openedInVsCode;
 }
 
 /**
- * Whether VS Code can open the thread's Codex conversation: it carries on a
- * VS Code Codex chat and already has a Codex session of its own (the original
- * chat itself, or a copy once Codex has answered here).
+ * Whether VS Code can open the thread's conversation:
+ * - A VS Code Codex chat (original, or a copy once Codex has answered here)
+ * - A VS Code Claude chat carried on as the original (Anthropic's extension
+ *   hides programmatic `sdk-ts` sessions, so Claude copies stay in Relay)
  */
 export function opensInVsCode(thread: {
   fromTerminal?: FromTerminal;
   hasCodexSession?: true;
 }) {
   const from = thread.fromTerminal;
-  if (!from || !vsCodeCodexChat(from)) return false;
+  if (!from || !vsCodeChat(from)) return false;
+  if (from.provider === "claude") return from.how === "resumed";
   return from.how === "resumed" || !!thread.hasCodexSession;
 }
 
-/** Whether Relay checks VS Code for new turns on the thread's Codex conversation. */
+/** Whether Relay checks VS Code for new turns on the thread's conversation. */
 export function catchesUpFromVsCode(thread: {
   fromTerminal?: FromTerminal;
   hasCodexSession?: true;
   openedInVsCode?: true;
 }) {
   return (
-    carriesVsCodeCodexChat(thread.fromTerminal) ||
+    carriesVsCodeChat(thread.fromTerminal) ||
     (!!thread.openedInVsCode && !!thread.hasCodexSession)
   );
 }

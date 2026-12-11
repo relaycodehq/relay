@@ -1152,3 +1152,112 @@ it("auto-clears vsCodeHeld during catch-up once Codex's writer-lock file disappe
   await chats.sessionControls.catchUpFromVsCode(chat.id);
   expect((await chats.get(chat.id)).vsCodeHeld).toBeUndefined();
 });
+
+it("continues a VS Code Claude chat in place, catches up VS Code turns, and tracks live tab state", async () => {
+  const claudeHome = join(root, "claude-home");
+  const sessionsDir = join(claudeHome, "sessions");
+  // Match the fixture CLI's reported session_id so resumed turns keep the same id.
+  const id = "fixture-claude";
+  await mkdir(sessionsDir, { recursive: true });
+  // Use our own live PID so `claudeVsCodeOpen` treats the VS Code tab as open.
+  const openFile = join(sessionsDir, `${process.pid}.json`);
+  await writeFile(
+    openFile,
+    JSON.stringify({
+      pid: process.pid,
+      sessionId: id,
+      entrypoint: "claude-vscode",
+    }),
+  );
+  await writeClaudeSession(
+    claudeHome,
+    repo,
+    id,
+    claudeTurns([{ prompt: "First from VS Code", answer: "First answer" }]),
+    { entrypoint: "claude-vscode" },
+  );
+
+  // Original VS Code Claude chat cannot be continued in a worktree.
+  await expect(
+    chats.continueTerminalSession(
+      projectId,
+      { provider: "claude", session: id, original: true },
+      "worktree",
+    ),
+  ).rejects.toThrow("Current checkout");
+
+  const { chat: created } = await chats.continueTerminalSession(projectId, {
+    provider: "claude",
+    session: id,
+    original: true,
+  });
+  const initial = await chats.get(created.id);
+  expect(initial.fromTerminal).toMatchObject({
+    provider: "claude",
+    session: id,
+    how: "resumed",
+    vscode: true,
+  });
+  expect(initial.vsCodeHeld).toBe(true);
+
+  // Closing the VS Code tab drops its session file; catch-up clears vsCodeHeld.
+  await rm(openFile);
+  await chats.sessionControls.catchUpFromVsCode(created.id);
+  expect((await chats.get(created.id)).vsCodeHeld).toBeUndefined();
+
+  // Relay writes a turn; handing over while VS Code tab is closed needs no reload first.
+  await sendAndSettle(created.id, "claude");
+  const cleanHandover = await chats.sessionControls.handOverToVsCode(
+    created.id,
+  );
+  expect(cleanHandover).toMatchObject({
+    provider: "claude",
+    sessionId: id,
+    needsReloadFirst: false,
+  });
+
+  // If VS Code still has the tab open after Relay wrote the latest turn, reload first.
+  await writeFile(
+    openFile,
+    JSON.stringify({
+      pid: process.pid,
+      sessionId: id,
+      entrypoint: "claude-vscode",
+    }),
+  );
+  const staleHandover = await chats.sessionControls.handOverToVsCode(
+    created.id,
+  );
+  expect(staleHandover).toMatchObject({
+    provider: "claude",
+    sessionId: id,
+    needsReloadFirst: true,
+  });
+
+  // Append a Relay sdk-ts turn (skipped) and a new VS Code turn (imported) on disk.
+  const grown = claudeTurns([
+    { prompt: "First from VS Code", answer: "First answer" },
+    { prompt: "Relay turn", answer: "Relay reply" },
+    { prompt: "Follow-up in VS Code", answer: "VS Code reply" },
+  ]);
+  const later = Date.now() + 1000;
+  for (let i = 8; i < grown.length; i++)
+    grown[i] = {
+      ...grown[i],
+      timestamp: new Date(later + i * 1000).toISOString(),
+      ...(i < 16 ? { entrypoint: "sdk-ts" } : {}),
+    };
+  await writeClaudeSession(claudeHome, repo, id, grown, {
+    entrypoint: "claude-vscode",
+  });
+  const added = await chats.sessionControls.catchUpFromVsCode(created.id);
+  expect(added).toBe(2);
+  const after = await chats.get(created.id);
+  expect(after.vsCodeHeld).toBe(true);
+  expect(
+    after.messages.slice(-2).map((m) => [m.role, m.body, m.writtenIn]),
+  ).toEqual([
+    ["user", "Follow-up in VS Code", "vscode"],
+    ["assistant", "VS Code reply", "vscode"],
+  ]);
+});

@@ -1,5 +1,6 @@
 // Claude Code keeps each session as `<config>/projects/<slug>/<id>.jsonl`,
 // one entry per line, chained by `parentUuid`.
+import type { ChatMessage } from "../../shared/projects";
 import { claudeActivity } from "../agents/activity";
 import { eachLine, parsed } from "./scan";
 import { Transcript, type Imported } from "./transcript";
@@ -41,6 +42,9 @@ export function claudeOrigin(text: string) {
 
 const WRAPPED =
   /^\s*<(local-command-stdout|local-command-stderr|local-command-caveat|bash-stdout|bash-stderr|system-reminder)>/;
+// Context blocks VS Code and Claude Code prepend as separate text items before what the user typed.
+const INJECTED_BLOCK =
+  /^\s*<(browser_instruction|ide_opened_file|ide_selection|system-reminder)>[\s\S]*<\/\1>\s*$/;
 const INTERRUPTED = /^\[Request interrupted by user/;
 
 /**
@@ -52,13 +56,14 @@ export function claudePrompt(entry: Record<string, any>): string | undefined {
   if (entry.isCompactSummary || entry.isVisibleInTranscriptOnly) return;
   const content = entry.message?.content;
   const parts: string[] = [];
-  if (typeof content === "string") parts.push(content);
-  else if (Array.isArray(content)) {
+  if (typeof content === "string") {
+    if (!INJECTED_BLOCK.test(content)) parts.push(content);
+  } else if (Array.isArray(content)) {
     if (content.some((b) => b?.type === "tool_result")) return;
     for (const block of content)
-      if (block?.type === "text" && typeof block.text === "string")
-        parts.push(block.text);
-      else if (block?.type === "image") parts.push("(image)");
+      if (block?.type === "text" && typeof block.text === "string") {
+        if (!INJECTED_BLOCK.test(block.text)) parts.push(block.text);
+      } else if (block?.type === "image") parts.push("(image)");
   }
   const text = parts.join("\n").trim();
   if (!text || WRAPPED.test(text) || INTERRUPTED.test(text)) return;
@@ -126,13 +131,8 @@ const time = (entry: Record<string, any>) => {
   return Number.isFinite(at) ? at : 0;
 };
 
-/**
- * The conversation on the session's current branch: walked back from its
- * last entry by `parentUuid`, and past a compaction by `logicalParentUuid`,
- * so a rewound branch doesn't show. Every entry with a uuid is a link:
- * attachments and system notes sit in the chain between turns.
- */
-export async function claudeHistory(path: string, session: string) {
+/** The active branch of a Claude session file, walked back by `parentUuid`. */
+async function claudeChain(path: string) {
   const byId = new Map<string, Record<string, any>>();
   let last: Record<string, any> | undefined;
   await eachLine(path, ['"uuid"'], (line) => {
@@ -149,7 +149,62 @@ export async function claudeHistory(path: string, session: string) {
     entry = byId.get(entry.parentUuid ?? entry.logicalParentUuid);
   }
   chain.reverse();
-  return claudeTranscript(chain, session);
+  return chain;
+}
+
+/**
+ * The conversation on the session's current branch: walked back from its
+ * last entry by `parentUuid`, and past a compaction by `logicalParentUuid`,
+ * so a rewound branch doesn't show. Every entry with a uuid is a link:
+ * attachments and system notes sit in the chain between turns.
+ */
+export async function claudeHistory(path: string, session: string) {
+  return claudeTranscript(await claudeChain(path), session);
+}
+
+/** A finished turn in a Claude session's JSONL file, as thread messages. */
+export interface ClaudeTurn {
+  /** Final assistant entry uuid of the turn (matches `agentTurn` and `forkPoint.at`). */
+  id: string;
+  startedAt: number;
+  /** True when the prompt came from Relay's own Claude SDK (`sdk-ts`). */
+  fromRelay?: true;
+  messages: ChatMessage[];
+}
+
+/** Splits an active Claude chain into per-prompt turn slices. */
+function splitClaudeTurns(chain: Record<string, any>[]) {
+  const groups: Record<string, any>[][] = [];
+  for (const entry of chain) {
+    const startsTurn =
+      (entry.type === "user" && !!claudePrompt(entry)) ||
+      !!claudeQueuedPrompt(entry);
+    if (startsTurn) groups.push([entry]);
+    else if (groups.length) groups[groups.length - 1]!.push(entry);
+  }
+  return groups;
+}
+
+/** The finished turns on a Claude session's active branch, oldest first. */
+export async function claudeTurns(
+  path: string,
+  session: string,
+): Promise<ClaudeTurn[]> {
+  const chain = await claudeChain(path);
+  const out: ClaudeTurn[] = [];
+  for (const group of splitClaudeTurns(chain)) {
+    const imported = claudeTranscript(group, session);
+    const id = imported.cut?.point.at;
+    if (!id || !imported.messages.length) continue;
+    const first = group[0]!;
+    out.push({
+      id,
+      startedAt: time(first),
+      ...(first.entrypoint === "sdk-ts" ? { fromRelay: true as const } : {}),
+      messages: imported.messages,
+    });
+  }
+  return out;
 }
 
 export function claudeTranscript(
