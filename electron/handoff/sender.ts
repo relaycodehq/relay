@@ -73,6 +73,8 @@ export class Handoffs {
       this.infos,
       this.statuses,
       this.notices,
+      // Lists the threads its agent started too, which were peeks with it.
+      (computerId, chatId) => void this.following.follow(computerId, chatId),
     );
     this.following = new HandoffFollowing(
       store,

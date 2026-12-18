@@ -19,6 +19,35 @@ export const byStanding = <C extends FamilyMember>(a: C, b: C) =>
   startedRank(a) - startedRank(b) || a.created - b.created;
 
 /**
+ * The lead whose family each thread is shown in, when that lead shows. A
+ * second opinion on a started thread stands beside it, under the same lead:
+ * only a lead's own card lists a family.
+ */
+function familyLeads<C extends FamilyMember>(
+  active: readonly C[],
+  resting: ReadonlyMap<string, C>,
+) {
+  const listed = new Map(active.map((c) => [c.id, c]));
+  const leadOf = (c: C | undefined) => {
+    const id = c?.startedBy?.chatId;
+    return id && (listed.has(id) || resting.has(id)) ? id : undefined;
+  };
+  const leads = new Map<string, string>();
+  for (const c of active) {
+    const passed = new Set([c.id]);
+    let lead = leadOf(c);
+    let next = lead;
+    while (next && !passed.has(next)) {
+      lead = next;
+      passed.add(next);
+      next = leadOf(listed.get(next));
+    }
+    if (lead) leads.set(c.id, lead);
+  }
+  return leads;
+}
+
+/**
  * Activity's cards: threads another thread's agent started sit under their
  * lead, asking first, then working, then done. A settled lead whose threads
  * still show comes back as a header above them, where the first of them would
@@ -28,20 +57,19 @@ export function startedFamilies<C extends FamilyMember>(
   active: C[],
   settled: C[] = [],
 ) {
-  const listed = new Set(active.map((c) => c.id));
   const resting = new Map(settled.map((c) => [c.id, c]));
+  const leads = familyLeads(active, resting);
   const started = new Map<string, C[]>();
   for (const c of active) {
-    const lead = c.startedBy?.chatId;
-    if (lead && (listed.has(lead) || resting.has(lead)))
-      started.set(lead, [...(started.get(lead) ?? []), c]);
+    const lead = leads.get(c.id);
+    if (lead) started.set(lead, [...(started.get(lead) ?? []), c]);
   }
   for (const children of started.values()) children.sort(byStanding);
   const top: C[] = [];
   const headers = new Set<string>();
   for (const c of active) {
-    const lead = c.startedBy?.chatId ?? "";
-    if (!started.has(lead)) top.push(c);
+    const lead = leads.get(c.id);
+    if (!lead) top.push(c);
     else if (resting.has(lead) && !headers.has(lead)) {
       headers.add(lead);
       top.push(resting.get(lead)!);

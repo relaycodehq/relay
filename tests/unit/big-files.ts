@@ -22,7 +22,7 @@ export const bigFiles: Record<string, number> = {
   "electron/triage/service.ts": 561,
   "shared/open-vsx.ts": 536,
   "shared/remote-client.ts": 776,
-  "shared/types.ts": 815,
+  "shared/types.ts": 802,
   "src/features/add-project/AddProjectPalette.tsx": 579,
   "src/features/agents/ComposerModelPicker.tsx": 511,
   "src/features/agents/ContextWindowMeter.tsx": 575,
@@ -33,6 +33,6 @@ export const bigFiles: Record<string, number> = {
   "src/features/pulls/PullRequestsPage.tsx": 658,
   "src/features/quick-switch/QuickSwitchHud.tsx": 614,
   "src/features/sidebar/ProjectTree.tsx": 657,
-  "src/features/sidebar/SidebarActivity.tsx": 592,
+  "src/features/sidebar/SidebarActivity.tsx": 535,
   "src/features/thread/ProjectChat.tsx": 623,
 };

@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { z } from "zod";
 import { remoteProjectMethods } from "../../shared/handoff";
 import type { Project } from "../../shared/projects";
+import type { ProviderUsage } from "../../shared/provider-usage";
 import {
   computerCallMethods,
   type ComputerFolders,
@@ -86,6 +87,7 @@ export class HostedProjects {
         const method = z.enum(computerCallMethods).parse(args[0]);
         const rest = z.array(z.unknown()).max(9).parse(args[1]);
         if (!this.host.dispatch) throw new Error("This Relay can't do that.");
+        if (method === "providerUsage") return this.usage(rest);
         return this.host.dispatch(method, rest);
       }
       case "projectCall": {
@@ -108,6 +110,18 @@ export class HostedProjects {
           z.array(z.unknown()).max(4).parse(args[2]),
         );
     }
+  }
+
+  /**
+   * The limits of this computer's usual sign-in, and no more: not another
+   * account's or a third computer's, nor the saved resets, which are spent here.
+   */
+  private async usage([provider, force]: unknown[]) {
+    const usage = (await this.host.dispatch?.("providerUsage", [
+      provider,
+      force,
+    ])) as ProviderUsage;
+    return { ...usage, resets: null };
   }
 
   /** Runs the job for a thread's id, or waits for the one already running for it. */

@@ -187,6 +187,7 @@ export const slowForwardedMethods = new Set<string>([
   "rerunWorktreeSetup",
   "checkAgentVersions",
   "installAgent",
+  "providerUsage",
 ] satisfies ApiMethod[]);
 
 /**

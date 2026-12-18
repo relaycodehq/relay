@@ -113,6 +113,7 @@ export const UsageRing = memo(function UsageRing({
   modelName,
   account,
   accountName,
+  computer,
 }: {
   provider: UsageProvider;
   modelId?: string;
@@ -121,11 +122,13 @@ export const UsageRing = memo(function UsageRing({
   account?: string;
   /** How a reset's confirm names that account; the agent's name when left out. */
   accountName?: string;
+  /** The paired computer whose limits these are; left out for this one. */
+  computer?: { id: string; name: string };
 }) {
   const {
     readings: [reading],
     refresh: refreshUsage,
-  } = useUsageReadings([{ provider, account }]);
+  } = useUsageReadings([{ provider, account, computerId: computer?.id }]);
   const usage = reading.data;
   const now = useNow(20_000);
   const pinOnClick = usePinOnClick();
@@ -155,12 +158,15 @@ export const UsageRing = memo(function UsageRing({
       </Popover.Trigger>
       <UsageRingPopup
         agent={agent}
+        computerName={computer?.name}
         usage={usage}
         state={state}
         account={account}
         accountName={accountName}
         refreshing={reading.isFetching}
-        onRefresh={() => void refreshUsage(provider, account).catch(() => {})}
+        onRefresh={() =>
+          void refreshUsage(provider, account, computer?.id).catch(() => {})
+        }
       />
     </Popover.Root>
   );
@@ -168,6 +174,7 @@ export const UsageRing = memo(function UsageRing({
 
 function UsageRingPopup({
   agent,
+  computerName,
   usage,
   state,
   account,
@@ -176,6 +183,7 @@ function UsageRingPopup({
   onRefresh,
 }: {
   agent: string;
+  computerName?: string;
   usage: ProviderUsage | undefined;
   state: RingState | null;
   account?: string;
@@ -199,7 +207,9 @@ function UsageRingPopup({
           data-grouped={usage?.windows.some((w) => !!w.label) || undefined}
         >
           <div className="usage-ring-header">
-            <p className="usage-ring-heading">{agent} usage</p>
+            <p className="usage-ring-heading">
+              {agent} usage{computerName && ` on ${computerName}`}
+            </p>
             {resets && (
               <ResetUsage
                 key={account ?? SYSTEM_ACCOUNT}

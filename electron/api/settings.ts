@@ -7,7 +7,6 @@ import {
   isAgentProvider,
   agents,
   isCliProvider,
-  usageProviderSchema,
   type AgentProvider,
   agentInfo,
   registryIdPattern,
@@ -15,7 +14,6 @@ import {
 } from "../../shared/agents";
 import { devopsSecretsSchema, devopsSettingsSchema } from "../../shared/devops";
 import { aiSettingsSchema } from "../../shared/settings";
-import { accountIdSchema } from "../../shared/agent-accounts";
 import { defaultAutoCompact } from "../../shared/context-usage";
 import { renderModes } from "../../shared/html-render";
 import { newThreadModelSchema } from "../../shared/new-thread-models";
@@ -31,8 +29,6 @@ import { agentRuntime, forgetRegistryRuntime } from "../agents";
 import { acpRegistry } from "../agents/acp";
 import { runExecutable, setLinkedAgents } from "../platform/executables";
 import { gitInfo, gitVersion, setGitPath } from "../git/git";
-import { readProviderUsage } from "../agents/provider-usage";
-import { redeemCodexReset } from "../agents/codex/codex-resets";
 import {
   linkCli,
   resolveCliPath,
@@ -182,15 +178,6 @@ export function settingsHandlers(ctx: ApiContext) {
     newThreadRuntimeMode: () => store.get().newThreadRuntimeMode ?? null,
     saveNewThreadRuntimeMode: takes([runtimeModeSchema], (mode) =>
       saveNewThreadRuntimeMode(store, mode),
-    ),
-    providerUsage: takes(
-      [usageProviderSchema, z.boolean().optional(), accountIdSchema.optional()],
-      (provider, force, account) => readProviderUsage(provider, force, account),
-    ),
-    redeemCodexReset: takes(
-      [accountIdSchema, z.string().min(1).max(200).nullable(), z.uuid()],
-      (account, creditId, attempt) =>
-        redeemCodexReset(account, creditId, attempt),
     ),
     devopsStatus: () => devops.status(),
     devopsConnection: () => azureDevOps(devops),

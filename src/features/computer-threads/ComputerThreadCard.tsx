@@ -8,9 +8,9 @@ import { ProjectBadge } from "../projects/ProjectBadge";
 import { needsYou, type ListedThread } from "./ComputerThreadRow";
 
 /** What a card says of how the thread stands there. */
-function CardState({ thread }: { thread: ListedThread }) {
+function CardState({ thread, asks }: { thread: ListedThread; asks: boolean }) {
   const now = useNow(30_000);
-  if (needsYou(thread))
+  if (asks)
     return (
       <span className="sb-card-state waiting">
         <i />
@@ -37,6 +37,9 @@ export function ComputerThreadCard({
   selected,
   opening,
   actions,
+  family = <span className="sb-thread-ref" />,
+  familyAsks = false,
+  compact = false,
   onOpen,
 }: {
   thread: ListedThread;
@@ -45,8 +48,14 @@ export function ComputerThreadCard({
   computer: string;
   selected: boolean;
   opening: boolean;
-  /** Its triage buttons, shown on hover as other cards' are. */
-  actions: ReactNode;
+  /** Its triage buttons, shown on hover as other cards' are; left out, its state stays. */
+  actions?: ReactNode;
+  /** The line of the threads its agent started, when it did. */
+  family?: ReactNode;
+  /** One of those needs you, which this card brings up while they're folded. */
+  familyAsks?: boolean;
+  /** A started thread under its lead: no project or computer, which the lead's card says. */
+  compact?: boolean;
   onOpen: () => void;
 }) {
   // Its project here, once a thread here follows it, has the icon.
@@ -54,33 +63,48 @@ export function ComputerThreadCard({
     id: thread.here?.projectId ?? "",
     name: project,
   } as Project;
-  const quiet = !needsYou(thread) && !thread.running;
+  const asks = needsYou(thread) || familyAsks;
+  const quiet = !asks && !thread.running;
   return (
     <div
       role="button"
       tabIndex={0}
-      className={["sb-card", selected && "selected", quiet && "dim"]
+      className={[
+        "sb-card",
+        selected && "selected",
+        quiet && "dim",
+        compact && "compact",
+      ]
         .filter(Boolean)
         .join(" ")}
       aria-busy={opening || undefined}
       onClick={onOpen}
       onKeyDown={rowKeys(onOpen)}
     >
-      <div className="sb-card-top">
-        <ProjectBadge project={badge} />
-        <span className="sb-card-name">
-          <span className="sb-card-project">{project}</span>
-        </span>
-        <CardState thread={thread} />
-        <div className="sb-card-actions">{actions}</div>
-      </div>
+      {!compact && (
+        <div className="sb-card-top">
+          <ProjectBadge project={badge} />
+          <span className="sb-card-name">
+            <span className="sb-card-project">{project}</span>
+          </span>
+          <CardState thread={thread} asks={asks} />
+          <div className="sb-card-actions">{actions}</div>
+        </div>
+      )}
       <span className="sb-card-title">{thread.title}</span>
       <div className="sb-card-meta">
-        <span className="sb-thread-ref" />
-        <span className="sb-card-where" title={`On ${computer}`}>
-          <Monitor size={11} />
-          {computer}
-        </span>
+        {family}
+        {compact ? (
+          <>
+            <CardState thread={thread} asks={asks} />
+            {actions && <div className="sb-card-actions">{actions}</div>}
+          </>
+        ) : (
+          <span className="sb-card-where" title={`On ${computer}`}>
+            <Monitor size={11} />
+            {computer}
+          </span>
+        )}
       </div>
     </div>
   );

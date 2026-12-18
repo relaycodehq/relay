@@ -6,7 +6,6 @@ import {
   type UsageProvider,
 } from "../../../shared/agents";
 import type { Category, MessageProvider } from "./model-picker-catalog";
-import { usageShownFor } from "./provider-usage";
 import { ModelReload, reloadsModels } from "./ModelReload";
 import { NoUsageStrip, UsageStrip } from "./UsageStrip";
 import type { usePickerUsage } from "./usePickerUsage";
@@ -20,11 +19,7 @@ export type PickerAccount = {
   ) => ReactNode;
 };
 
-/**
- * Where an agent's limits aren't shown. An agent with limits this computer
- * can't read says so on every tab, beside its reload button; one with none
- * keeps its own tab for the reload button.
- */
+/** For an agent that reports no limits; its own tab is kept for the reload button. */
 function NoUsageNote({
   category,
   agent,
@@ -32,12 +27,8 @@ function NoUsageNote({
   category: Category;
   agent: AgentProvider;
 }) {
-  const name = agentName(agent);
-  if (reportsUsage(agent)) {
-    return <NoUsageStrip name={name} status="Not read from other computers" />;
-  }
   if (category === agent && reloadsModels(agent)) return null;
-  return <NoUsageStrip name={name} />;
+  return <NoUsageStrip name={agentName(agent)} />;
 }
 
 /** Under the list: the agent's usage, or how to reload its models. */
@@ -59,6 +50,8 @@ export function ModelPickerFooter({
 }) {
   // Favorites show the thread's agent, so every tab keeps the same footer.
   const footerAgent = category === "favorites" ? provider : category;
+  // The accounts are this computer's; a paired one's threads run on its own.
+  const accountHere = computer ? undefined : account;
   return (
     <>
       {category !== "favorites" &&
@@ -66,12 +59,15 @@ export function ModelPickerFooter({
         reloadsModels(category) && (
           <ModelReload key={category} provider={category} computer={computer} />
         )}
-      {usageShownFor(footerAgent, computer) ? (
-        (account?.footer(footerAgent, now, container) ?? (
+      {reportsUsage(footerAgent) ? (
+        (accountHere?.footer(footerAgent, now, container) ?? (
           <UsageStrip
             usage={usage[footerAgent]}
             now={now}
-            accountId={account?.of(footerAgent)}
+            accountId={accountHere?.of(footerAgent)}
+            accountName={
+              computer && `${agentName(footerAgent)} · ${computer.name}`
+            }
             container={container}
           />
         ))

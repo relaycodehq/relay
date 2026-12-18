@@ -21,8 +21,8 @@ import type { WorkingTreeApi } from "./working-tree";
 import type { LanguageServersApi } from "./language-servers";
 import type { LocalHistoryApi } from "./local-history";
 import type { AISettings, ClaudeModel, CodexModel } from "./settings";
-import type { ProviderUsage } from "./provider-usage";
-import type { AgentProvider, UsageProvider } from "./agents";
+import type { ProviderUsageApi } from "./provider-usage-api";
+import type { AgentProvider } from "./agents";
 import type { ReleaseNote, UpdateState } from "./updates";
 import type { DictationEngine, DictationState } from "./dictation";
 import type {
@@ -310,6 +310,7 @@ export interface Api
     LanguageServersApi,
     ProjectApi,
     DevOpsApi,
+    ProviderUsageApi,
     PluginsApi,
     ClockifyApi,
     TaskApi,
@@ -463,22 +464,6 @@ export interface Api
   saveNewThreadRuntimeMode(
     mode: import("./agent-modes").RuntimeMode,
   ): Promise<void>;
-  /** `force` skips the cached reading, for an explicit refresh; `account` is the usual sign-in when left out. */
-  providerUsage(
-    provider: UsageProvider,
-    force?: boolean,
-    account?: string,
-  ): Promise<ProviderUsage>;
-  /**
-   * Spends one of a Codex account's saved resets, `creditId` or the next one
-   * Codex picks. Retrying the same attempt sends the same `attempt` id, so it
-   * can't spend two.
-   */
-  redeemCodexReset(
-    account: string,
-    creditId: string | null,
-    attempt: string,
-  ): Promise<import("./provider-usage").CodexResetResult>;
   /** What the agents used, as this computer counted it; see shared/usage. */
   usageSummary(
     range: import("./usage").UsageRange,
@@ -738,8 +723,12 @@ export interface Api
    */
   signInAgent(provider: AgentProvider): Promise<AgentVersions>;
   /** OpenCode 2's provider connections. Returned metadata contains no credentials. */
-  openCodeAuthProviders(directory?: string): Promise<import("./opencode-auth").OpenCodeAuthProvider[]>;
-  openCodeAuth(input: import("./opencode-auth").OpenCodeAuthRequest): Promise<import("./opencode-auth").OpenCodeAuthResult>;
+  openCodeAuthProviders(
+    directory?: string,
+  ): Promise<import("./opencode-auth").OpenCodeAuthProvider[]>;
+  openCodeAuth(
+    input: import("./opencode-auth").OpenCodeAuthRequest,
+  ): Promise<import("./opencode-auth").OpenCodeAuthResult>;
   signOutAgent(provider: AgentProvider): Promise<AgentVersions>;
   onAgentVersions(callback: (state: AgentVersions) => void): () => void;
   /** Every agent the ACP registry lists, as this machine would get it; `fresh` asks again. */

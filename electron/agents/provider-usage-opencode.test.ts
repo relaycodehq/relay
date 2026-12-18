@@ -16,7 +16,7 @@ import { readProviderUsage } from "./provider-usage";
 // The whole way a reading takes: the API method, the cache, the reader, the
 // SDK's discover() and a real HTTP service on loopback, standing in for
 // OpenCode 2 with a registration file in a folder of its own. No key is used.
-const { settingsHandlers } = await import("../api/settings");
+const { providerUsageHandlers } = await import("../api/provider-usage");
 
 const PASSWORD = "test-password";
 const HOUR = 60 * 60 * 1000;
@@ -145,7 +145,7 @@ const unreadable: ProviderUsage = {
 describe("providerUsage for OpenCode", () => {
   it("reads Go's limits from the running service through the API method", async () => {
     await register(await start());
-    const api = settingsHandlers({} as never);
+    const api = providerUsageHandlers({} as never);
     const usage = (await api.providerUsage([
       "opencode",
       true,
@@ -169,7 +169,7 @@ describe("providerUsage for OpenCode", () => {
   });
 
   it("refuses an agent or account the API doesn't know", () => {
-    const api = settingsHandlers({} as never);
+    const api = providerUsageHandlers({} as never);
     expect(() => api.providerUsage(["not-an-agent"])).toThrow();
   });
 });

@@ -2,7 +2,12 @@
 // version may use it. Bump `remoteBridgeVersion` when the bridge gains calls.
 
 /** Bumped when the bridge gains calls; a phone asks for an update of an older desktop. */
-export const remoteBridgeVersion = 46;
+export const remoteBridgeVersion = 47;
+/**
+ * A paired computer reads its own agents' plan limits (`providerUsage` through
+ * `computerCall`), for the threads of the projects it hosts.
+ */
+export const computerUsageBridge = 47;
 /**
  * Phones may spend one of a Codex account's saved resets
  * (`redeemCodexReset`), with the idempotency key the desktop's button uses.

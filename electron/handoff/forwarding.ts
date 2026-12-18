@@ -85,6 +85,8 @@ export class HandoffForwarding {
     private infos: ComputerInfos,
     private statuses: RemoteStatuses,
     private notices: HandoffNotices,
+    /** A thread only looked at was written in, so it's listed here from now on. */
+    private nowListed: (computerId: string, chatId: string) => void,
   ) {}
 
   /**
@@ -144,10 +146,12 @@ export class HandoffForwarding {
       if (here) return here();
       throw new Error(`${sentTo.computer} runs an older Relay.`);
     }
-    if (sentTo.peek && writes.has(method))
+    if (sentTo.peek && writes.has(method)) {
       await this.chats.handoffs.updateSentTo(chatId, sentTo.id, {
         peek: undefined,
       });
+      this.nowListed(sentTo.computerId, chatId);
+    }
     const online = () => this.computers.status(sentTo.computerId) === "online";
     const send =
       method === "sendProjectChat"

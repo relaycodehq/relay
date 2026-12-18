@@ -524,6 +524,37 @@ it("resumes previously enabled access with no saved LAN choice and no Tailscale"
   await p.client.call("overview");
 });
 
+it("lists no thread of another computer that was only looked at", async () => {
+  const thread = (title: string, more: object = {}) =>
+    ({
+      id: randomUUID(),
+      projectId,
+      title,
+      scope: { kind: "project" },
+      created: 1,
+      updated: 2,
+      ...more,
+    }) as ChatSummary;
+  const chats = [
+    thread("Here"),
+    thread("Written in from here", { sentTo: {} }),
+    thread("Only looked at", { sentTo: { peek: true } }),
+  ];
+  const { remote } = await desktop(undefined, undefined, {
+    chats: () => chats,
+  });
+  const p = phone({
+    link: parsePairingUrl((await remote.pairing()).url)!,
+    device: "Phone",
+  });
+  await p.until("online");
+  const overview = await p.client.call("overview");
+  expect(overview.chats.map((c) => c.title).sort()).toEqual([
+    "Here",
+    "Written in from here",
+  ]);
+});
+
 it("refreshes a connected phone's saved routes after LAN addresses change", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   let hosts = ["127.0.0.1"];

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
+import { reportsUsage } from "../../../shared/agents";
 import { isColabOpenCodeModel } from "../../../shared/colab-gpu";
 import type { ThreadCost } from "../../../shared/thread-cost";
 import { accountUsageName } from "../accounts/AccountSwitch";
 import type { ThreadAccounts } from "../accounts/useThreadAccounts";
-import { usageShownFor } from "../agents/provider-usage";
 import { ColabComposerPill } from "../colab-gpu/ColabComposer";
 import { ThreadCostButton } from "./ThreadCost";
 import { activeUsageModel, UsageRing } from "./UsageRing";
@@ -30,10 +30,10 @@ export function usageControl({
   catalogs: Pick<ModelCatalogs, "of" | "defaults">;
   accounts: ThreadAccounts;
   /** The paired computer the project lives on; left out for this one. */
-  computer?: { id: string };
+  computer?: { id: string; name: string };
   cost?: ThreadCost;
 }): ReactNode {
-  const limits = usageShownFor(provider, computer);
+  const limits = reportsUsage(provider);
   const colabModelId =
     provider === "opencode" ? runs.choiceFor("opencode")?.model : undefined;
   const showColab = isColabOpenCodeModel(colabModelId);
@@ -47,8 +47,12 @@ export function usageControl({
           provider={provider}
           modelId={model?.id}
           modelName={model?.name}
-          account={accounts.of(provider)}
-          accountName={accountUsageName(provider, accounts)}
+          {...(computer
+            ? { computer }
+            : {
+                account: accounts.of(provider),
+                accountName: accountUsageName(provider, accounts),
+              })}
         />
       )}
       {cost && <ThreadCostButton cost={cost} />}

@@ -7,7 +7,6 @@ import { usageProviders } from "../../../shared/agents";
 import { api } from "../../lib/api";
 import { ModelPickerFooter } from "./ModelPickerFooter";
 import type { Category } from "./model-picker-catalog";
-import { usageShownFor } from "./provider-usage";
 import { usePickerUsage } from "./usePickerUsage";
 
 vi.mock("../../lib/while-shown", () => ({
@@ -69,15 +68,12 @@ it("reads every agent that reports usage for a project on this computer", async 
   expect(Object.keys(latest.usage).sort()).toEqual([...usageProviders].sort());
 });
 
-it("doesn't read this computer's OpenCode for a project on another", async () => {
+it("reads a project's limits from the computer it lives on, not from this one", async () => {
   await render(<Probe computer={{ id: "mini" }} />);
-  expect(asked().has("opencode")).toBe(false);
-  expect(latest.usage.opencode).toBeUndefined();
-  // The other agents are read as they always were.
-  expect(asked()).toEqual(
-    new Set(usageProviders.filter((provider) => provider !== "opencode")),
-  );
-  expect(latest.usage.claude?.message).toBe("claude says");
+  expect(asked()).toEqual(new Set(usageProviders));
+  for (const [, , account, computerId] of usage.mock.calls)
+    expect([account, computerId]).toEqual(["default", "mini"]);
+  expect(latest.usage.opencode?.message).toBe("opencode says");
 });
 
 const mini = { id: "mini", name: "Mini" };
@@ -93,30 +89,19 @@ const footer = (category: Category, computer?: typeof mini) => (
 );
 
 it.each(["favorites", "opencode"] as const)(
-  "says the limits aren't read from other computers on the %s tab, rather than that OpenCode reports none",
+  "names the computer whose limits it shows on the %s tab",
   async (category) => {
     await render(footer(category, mini));
-    expect(host.textContent).toContain("Not read from other computers");
+    expect(host.textContent).toContain("OpenCode · Mini");
     expect(host.textContent).not.toContain("Doesn't report usage");
   },
 );
 
-it("keeps the reload button on OpenCode's own tab beside that note, and only there", async () => {
-  await render(footer("opencode", mini));
-  expect(host.textContent).toContain("Refresh models");
-  expect(host.textContent).toContain("Not read from other computers");
-  await act(async () => root.unmount());
-  root = createRoot(host);
-  // Favorites never carried the button.
-  await render(footer("favorites", mini));
-  expect(host.textContent).not.toContain("Refresh models");
-});
-
 it.each(["favorites", "opencode"] as const)(
-  "has no such note for a project on this computer, on the %s tab",
+  "names no computer for a project on this one, on the %s tab",
   async (category) => {
     await render(footer(category));
-    expect(host.textContent).not.toContain("Not read from other computers");
+    expect(host.textContent).not.toContain("Mini");
     expect(host.textContent).not.toContain("Doesn't report usage");
     expect(host.textContent).toContain("Checking usage");
     expect(host.textContent?.includes("Refresh models")).toBe(
@@ -124,11 +109,3 @@ it.each(["favorites", "opencode"] as const)(
     );
   },
 );
-
-it("knows which agents' limits are the project computer's", () => {
-  expect(usageShownFor("opencode")).toBe(true);
-  expect(usageShownFor("opencode", { id: "mini" })).toBe(false);
-  expect(usageShownFor("claude", { id: "mini" })).toBe(true);
-  expect(usageShownFor("amp")).toBe(false);
-  expect(usageShownFor("message")).toBe(false);
-});

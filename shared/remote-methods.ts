@@ -124,7 +124,7 @@ export const computerAddingMethods = [
 /**
  * Calls about a paired computer itself, not one of its projects, that a
  * project living there needs from it (`computerCall`): project setup, its
- * agents and their models.
+ * agents, their models and their plan limits.
  */
 export const computerCallMethods = [
   ...computerAddingMethods,
@@ -134,6 +134,8 @@ export const computerCallMethods = [
   "agentSignedIn",
   "installAgent",
   "reloadAgentModels",
+  // From `computerUsageBridge`.
+  "providerUsage",
 ] as const satisfies readonly ApiMethod[];
 
 export type ComputerCallMethod = (typeof computerCallMethods)[number];

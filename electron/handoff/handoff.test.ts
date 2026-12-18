@@ -2935,6 +2935,82 @@ it.each(["handed-off", "remote-owned"] as const)(
   },
 );
 
+it("shows a thread only looked at with the threads its agent started, listed once it's written in", async () => {
+  const { laptop, mini, sender, here, there } =
+    await controlledRemoteThread("remote-owned");
+  const started = await mini.chats.create(
+    mini.projectId,
+    { kind: "project" },
+    "checkout",
+    { startedBy: { chatId: there, agent: "codex" } },
+  );
+  await mini.chats.send(started.id, input("@codex Check the tests"));
+  await finished(mini.chats, started.id, 2);
+
+  // The other computer's list says whose it is, followed from here or not.
+  const [listing] = await sender.threads.list();
+  const inList = (id: string) => listing!.threads.find((t) => t.id === id);
+  expect(inList(started.id)?.startedBy).toEqual({
+    chatId: there,
+    agent: "codex",
+  });
+  expect(inList(there)?.startedBy).toBeUndefined();
+
+  // The lead's chat finds it by its lead; like the lead, it isn't listed here.
+  const mirror = () =>
+    (laptop.store.get().chats ?? []).find((c) => c.sentTo?.id === started.id);
+  await vi.waitFor(() => expect(mirror()?.startedBy?.chatId).toBe(here.chatId));
+  expect(mirror()?.sentTo?.peek).toBe(true);
+
+  await sender.forward("sendProjectChat", [here.chatId, input("@codex More")]);
+  await vi.waitFor(() => expect(mirror()?.sentTo?.peek).toBeUndefined());
+  expect(mirror()?.startedBy?.chatId).toBe(here.chatId);
+  await finished(mini.chats, there, 4);
+});
+
+it("leaves a removed project removed while a lead with a thread in it is only looked at", async () => {
+  const { laptop, mini, sender, computerId, here, there } =
+    await controlledRemoteThread("remote-owned");
+  const path = join(mini.dir, "other");
+  git(mini.dir, "clone", "-q", join(root, "remote", "me", "app.git"), path);
+  const other = await mini.projects.add(path, null);
+  const shown = await laptop.projects.addRemote(
+    { id: computerId, name: "mini" },
+    { id: other.id, name: "Other", path },
+  );
+  await laptop.projects.remove(shown.id);
+  const removed = () =>
+    !!laptop.store.get().projects!.find((p) => p.id === shown.id)!.removed;
+  expect(removed()).toBe(true);
+
+  const start = async (projectId: string) => {
+    const { id } = await mini.chats.create(
+      projectId,
+      { kind: "project" },
+      "checkout",
+      { startedBy: { chatId: there, agent: "codex" } },
+    );
+    await mini.chats.send(id, input("@codex Check the tests"));
+    await finished(mini.chats, id, 2);
+    return id;
+  };
+  const mirror = (id: string) =>
+    (laptop.store.get().chats ?? []).find((c) => c.sentTo?.id === id);
+  const elsewhere = await start(other.id);
+  // Named to the laptop after the other one, so that one was passed over.
+  const beside = await start(mini.projectId);
+  await vi.waitFor(() => expect(mirror(beside)).toBeDefined());
+  expect(mirror(elsewhere)).toBeUndefined();
+  expect(removed()).toBe(true);
+
+  await sender.forward("sendProjectChat", [here.chatId, input("@codex More")]);
+  await vi.waitFor(() =>
+    expect(mirror(elsewhere)?.startedBy?.chatId).toBe(here.chatId),
+  );
+  expect(mirror(elsewhere)?.sentTo?.peek).toBeUndefined();
+  await finished(mini.chats, there, 4);
+});
+
 it.each(["handed-off", "remote-owned"] as const)(
   "keeps the threads a %s thread's agent started under it here as its computer has them",
   async (kind) => {

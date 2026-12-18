@@ -5,7 +5,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { reportsUsage, type UsageProvider } from "../../../shared/agents";
+import type { UsageProvider } from "../../../shared/agents";
 import { SYSTEM_ACCOUNT } from "../../../shared/agent-accounts";
 import type { ProviderUsage } from "../../../shared/provider-usage";
 import { api } from "../../lib/api";
@@ -14,22 +14,35 @@ import { everyWhileShown } from "../../lib/while-shown";
 const REFRESH_MS = 60_000;
 
 /**
- * Whether the limits this computer reads are the ones a project's turns draw
- * on. OpenCode's Go limits belong to the workspace its service here is signed
- * in to, which OpenCode on the computer a project lives on needn't share, and
- * nothing here can ask that computer.
+ * Whose limits to read: one of this computer's accounts, or the usual sign-in
+ * of the paired computer a project lives on, whose agents run its turns.
  */
-export function usageShownFor(
-  provider: string,
-  computer?: { id: string },
-): provider is UsageProvider {
-  if (!reportsUsage(provider)) return false;
-  return !(computer && provider === "opencode");
-}
+export type UsageAccount = {
+  provider: UsageProvider;
+  account?: string;
+  computerId?: string;
+};
 
-export type UsageAccount = { provider: UsageProvider; account?: string };
-export const usageKey = (provider: UsageProvider, account = SYSTEM_ACCOUNT) =>
-  ["provider-usage", provider, account] as const;
+export const usageKey = (
+  provider: UsageProvider,
+  account = SYSTEM_ACCOUNT,
+  computerId?: string,
+) =>
+  computerId
+    ? (["provider-usage", provider, account, computerId] as const)
+    : (["provider-usage", provider, account] as const);
+
+/** The reading itself; `force` skips the cached one. */
+const readUsage = (
+  provider: UsageProvider,
+  force: boolean,
+  account: string,
+  computerId?: string,
+) =>
+  computerId
+    ? api.providerUsage(provider, force, account, computerId)
+    : api.providerUsage(provider, force, account);
+
 /** A redeemed reset wins over a poll that started before it. */
 export async function putUsage(
   qc: QueryClient,
@@ -47,10 +60,11 @@ export async function putUsage(
 export const usageOptions = (
   provider: UsageProvider,
   account = SYSTEM_ACCOUNT,
+  computerId?: string,
 ) =>
   queryOptions({
-    queryKey: usageKey(provider, account),
-    queryFn: () => api.providerUsage(provider, false, account),
+    queryKey: usageKey(provider, account, computerId),
+    queryFn: () => readUsage(provider, false, account, computerId),
     staleTime: REFRESH_MS,
   });
 
@@ -60,17 +74,23 @@ const polling = new WeakMap<
   Map<string, { users: number; stop: () => void }>
 >();
 
-function follow(qc: QueryClient, { provider, account }: UsageAccount) {
+function follow(
+  qc: QueryClient,
+  { provider, account, computerId }: UsageAccount,
+) {
   let accounts = polling.get(qc);
   if (!accounts) polling.set(qc, (accounts = new Map()));
-  const key = JSON.stringify(usageKey(provider, account));
+  const key = JSON.stringify(usageKey(provider, account, computerId));
   let entry = accounts.get(key);
   if (!entry) {
     entry = {
       users: 0,
       stop: everyWhileShown(() => {
         void qc
-          .query({ ...usageOptions(provider, account), staleTime: 0 })
+          .query({
+            ...usageOptions(provider, account, computerId),
+            staleTime: 0,
+          })
           .catch(() => {});
       }, REFRESH_MS),
     };
@@ -90,29 +110,35 @@ export function useUsageReadings(
 ) {
   const qc = useQueryClient();
   const readings = useQueries({
-    queries: accounts.map(({ provider, account }) => ({
-      ...usageOptions(provider, account),
+    queries: accounts.map(({ provider, account, computerId }) => ({
+      ...usageOptions(provider, account, computerId),
       enabled,
     })),
   });
   const key = JSON.stringify(
-    accounts.map(({ provider, account }) => usageKey(provider, account)),
+    accounts.map(({ provider, account, computerId }) =>
+      usageKey(provider, account, computerId),
+    ),
   );
   useEffect(() => {
     if (!enabled) return;
     const stops = accounts.map((account) => follow(qc, account));
     return () => stops.forEach((stop) => stop());
   }, [qc, key, enabled]);
-  const refresh = async (provider: UsageProvider, account = SYSTEM_ACCOUNT) => {
+  const refresh = async (
+    provider: UsageProvider,
+    account = SYSTEM_ACCOUNT,
+    computerId?: string,
+  ) => {
     // A force refresh must not join a cached reading already on its way back.
     await qc.cancelQueries({
-      queryKey: usageKey(provider, account),
+      queryKey: usageKey(provider, account, computerId),
       exact: true,
     });
     return qc.query({
-      ...usageOptions(provider, account),
+      ...usageOptions(provider, account, computerId),
       staleTime: 0,
-      queryFn: () => api.providerUsage(provider, true, account),
+      queryFn: () => readUsage(provider, true, account, computerId),
     });
   };
   const put = async (

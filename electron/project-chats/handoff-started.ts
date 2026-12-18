@@ -73,15 +73,17 @@ export class HandoffStarted {
 
   /**
    * A thread followed from here before it was known to be one a lead's agent
-   * started there, opened from the other computer's list: listed under that
-   * lead from now on, not only looked at.
+   * started there, opened from the other computer's list: that lead's from
+   * now on, and listed with it unless the lead is only looked at too.
    */
-  async placeUnder(id: string, startedBy: StartedBy) {
+  async placeUnder(id: string, startedBy: StartedBy, leadIsPeek: boolean) {
     const chat = await this.core.storage.load(id);
-    if (chat.startedBy || !chat.sentTo) return;
-    const { peek: _, ...sentTo } = chat.sentTo;
-    chat.startedBy = startedBy;
-    chat.sentTo = sentTo;
+    if (!chat.sentTo) return;
+    const { peek, ...listedSentTo } = chat.sentTo;
+    const listsNow = !!peek && !leadIsPeek;
+    if (chat.startedBy && !listsNow) return;
+    chat.startedBy ??= startedBy;
+    if (listsNow) chat.sentTo = listedSentTo;
     await this.core.storage.save(chat);
     this.core.storage.chatChanged(id);
   }

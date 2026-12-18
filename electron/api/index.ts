@@ -50,6 +50,7 @@ import { threadNoteHandlers } from "./thread-notes";
 import { editorWindowHandlers } from "./editor-windows";
 import { previewHandlers } from "./previews";
 import { processHandlers } from "./processes";
+import { providerUsageHandlers } from "./provider-usage";
 import { scheduleHandlers } from "./schedules";
 import { secondOpinionHandlers } from "./second-opinions";
 import { secretHandlers } from "./secrets";
@@ -95,6 +96,7 @@ export function createDispatch(
     previewHandlers(ctx),
     deviceHandlers(ctx),
     settingsHandlers(ctx),
+    providerUsageHandlers(ctx),
     phoneRemoteHandlers(ctx),
     settingsFileHandlers(ctx),
     readAloudHandlers(ctx),

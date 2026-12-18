@@ -8,7 +8,11 @@ import {
   remoteProjectMethods,
   type RemoteProjectMethod,
 } from "../../shared/handoff";
-import type { AgentProvider } from "../../shared/agents";
+import type { AgentProvider, UsageProvider } from "../../shared/agents";
+import {
+  providerUsageSchema,
+  type ProviderUsage,
+} from "../../shared/provider-usage";
 import { onComputerMessage, type Project } from "../../shared/projects";
 import type {
   ComputerCallMethod,
@@ -17,6 +21,7 @@ import type {
 } from "../../shared/remote";
 import {
   computerAddingMethods,
+  computerUsageBridge,
   projectSessionsBridge,
   secretAlwaysBridge,
   remoteAddingBridge,
@@ -143,6 +148,30 @@ export class RemoteProjects {
     >;
   }
 
+  /**
+   * An agent's plan limits as the computer reads them for its usual sign-in.
+   * Its saved resets are left out: spending one here would spend this
+   * computer's.
+   */
+  async providerUsage(
+    computerId: string,
+    provider: UsageProvider,
+    force: boolean,
+  ): Promise<ProviderUsage> {
+    const usage = await this.call(computerId, async (client) => {
+      if (!(await this.speaks(client, computerUsageBridge))) return undefined;
+      return client.call("computerCall", "providerUsage", [provider, force]);
+    });
+    if (!usage)
+      return {
+        provider,
+        windows: [],
+        message: "Update Relay on the other computer to see its limits",
+      };
+    // A newer Relay there may say more than this one knows.
+    return { ...providerUsageSchema.strip().parse(usage), resets: null };
+  }
+
   /** One of `computerCallMethods`, as the computer answers it for itself. */
   ask<M extends ComputerCallMethod>(
     computerId: string,
@@ -164,10 +193,16 @@ export class RemoteProjects {
   }
 
   private async requireBridge(client: Client, bridge: number, problem: string) {
-    if ((this.bridges.get(client) ?? 0) >= bridge) return;
+    if (!(await this.speaks(client, bridge))) throw new Error(problem);
+  }
+
+  /** Whether the computer's Relay is new enough for what `bridge` added. */
+  private async speaks(client: Client, bridge: number) {
+    if ((this.bridges.get(client) ?? 0) >= bridge) return true;
     const info = await client.call("computerInfo");
-    if (info.bridge < bridge) throw new Error(problem);
+    if (info.bridge < bridge) return false;
     this.bridges.set(client, info.bridge);
+    return true;
   }
 
   /** Whether the call is about a project on another computer, by its id. */

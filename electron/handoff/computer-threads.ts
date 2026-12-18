@@ -125,8 +125,11 @@ export class ComputerThreads {
    * The threads a lead's agent started on the computer it runs on, followed
    * from here under that lead, so Activity shows them beneath it as it does
    * the ones started here; and let go of once that computer stops naming
-   * them. A peek's lead isn't listed, so neither are they. One pass per lead
-   * at a time, so an older list never lands after a newer one.
+   * them. Under a lead only looked at (a peek) they're peeks too: the lead's
+   * chat shows them, and Activity lists neither as a thread of yours. One
+   * in another project waits until the lead is written in, as following it
+   * adds its project here, or brings back one removed. One pass per lead at
+   * a time, so an older list never lands after a newer one.
    */
   followStarted(computerId: string, leadId: string, started: StartedThere[]) {
     const pass = (this.startedPasses.get(leadId) ?? Promise.resolve())
@@ -151,15 +154,19 @@ export class ComputerThreads {
     started: StartedThere[],
   ) {
     const lead = listed(this.store, leadId);
-    if (!lead || lead.sentTo?.peek) return;
+    if (!lead) return;
     await this.letGoOfUnnamed(computerId, lead, started);
     const here = this.followedFrom(computerId);
     const unplaced = started.filter((thread) => {
       const followed = here.get(thread.id);
-      const placed =
-        !!followed && !!listed(this.store, followed.chatId)?.startedBy;
+      const startedBy =
+        followed && listed(this.store, followed.chatId)?.startedBy;
+      const listsNow = !!followed?.peek && !lead.sentTo?.peek;
+      const placed = !!startedBy && !listsNow;
+      const addsProject = !followed && !thread.inLeadsProject;
+      const waitsForLead = !!lead.sentTo?.peek && addsProject;
       // A settled one is followed once it wakes.
-      return !placed && !thread.settled;
+      return !placed && !thread.settled && !waitsForLead;
     });
     if (!unplaced.length) return;
     // Asked for by id, as the computer's list leaves older ones out.
@@ -213,6 +220,7 @@ export class ComputerThreads {
     await this.chats.liveHandoff.started.placeUnder(
       mirror.chatId,
       startedByOf(under),
+      !!under.lead.sentTo?.peek,
     );
   }
 
@@ -237,7 +245,7 @@ export class ComputerThreads {
     const thread = threads.threads.find((t) => t.id === threadId);
     if (!thread) throw new Error(`That thread isn't on ${name} anymore.`);
     const projectId = await this.projectFor(computerId, threads, thread, under);
-    const peek = !under;
+    const peek = !under || !!under.lead.sentTo?.peek;
     const chat = await this.chats.liveHandoff.followThere(
       projectId,
       thread,
@@ -343,7 +351,7 @@ export class ComputerThreads {
       await this.chats.handoffs.updateSentTo(here.chatId, sentTo.id, {
         peek: undefined,
       });
-      // Followed as a peek, the threads its agent started were passed over.
+      // Lists the threads its agent started too, which were peeks with it.
       void this.following.follow(computerId, here.chatId);
     }
     return { chat: summaryOf(this.store, here.chatId), created: there.created };

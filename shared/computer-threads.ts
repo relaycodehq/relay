@@ -2,7 +2,7 @@
 // live, the ones it started itself too.
 import type { AgentProvider } from "./agents";
 import type { ChatActivitySection } from "./chat-activity";
-import type { ChatScope, Project } from "./projects";
+import type { ChatScope, Project, StartedBy } from "./projects";
 
 /** A thread on a paired computer, as that computer lists its own (`computerThreads`). */
 export interface ComputerThread {
@@ -24,6 +24,11 @@ export interface ComputerThread {
   waiting?: true;
   asking?: true;
   blocked?: true;
+  /**
+   * The thread whose agent started it, by the id this one's list gives that
+   * thread. Older computers leave it out.
+   */
+  startedBy?: StartedBy;
   /** Where its Activity there has it: settled and snoozed ones wait apart. */
   section: ChatActivitySection;
 }

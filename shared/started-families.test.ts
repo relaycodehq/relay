@@ -48,6 +48,30 @@ describe("startedFamilies", () => {
     expect(families.headers).toEqual(new Set(["lead"]));
     expect(families.started.get("lead")!.map((c) => c.id)).toEqual(["a", "b"]);
   });
+
+  it("shows a second opinion on a started thread beside it, under the same lead", () => {
+    const lead = chat({ id: "lead" });
+    const worker = chat({
+      id: "worker",
+      created: 2_000,
+      startedBy: { chatId: "lead", agent: "codex" },
+    });
+    const opinion = chat({
+      id: "opinion",
+      created: 3_000,
+      startedBy: { chatId: "worker", agent: "codex", secondOpinionOn: "m" },
+    });
+    const under = (families: ReturnType<typeof startedFamilies>) =>
+      families.started.get("lead")?.map((c) => c.id);
+
+    const active = startedFamilies([opinion, worker, lead]);
+    expect(active.top.map((c) => c.id)).toEqual(["lead"]);
+    expect(under(active)).toEqual(["worker", "opinion"]);
+
+    const settled = startedFamilies([opinion, worker], [lead]);
+    expect(settled.top.map((c) => c.id)).toEqual(["lead"]);
+    expect(under(settled)).toEqual(["worker", "opinion"]);
+  });
 });
 
 describe("familyLine", () => {

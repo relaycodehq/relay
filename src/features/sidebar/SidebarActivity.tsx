@@ -4,7 +4,6 @@ import { Fragment, useRef, type CSSProperties } from "react";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import {
   Check,
-  ChevronDown,
   ChevronRight,
   GitPullRequest,
   RotateCcw,
@@ -22,7 +21,6 @@ import type { ActivityDraft } from "../composer/drafts";
 import { useBindings } from "../../lib/shortcuts";
 import { awayStopped } from "./useAwayViews";
 import {
-  familyLine,
   familySettled,
   type StartedFamilies,
 } from "../../../shared/started-families";
@@ -53,6 +51,8 @@ import { useActivityBranches } from "../../lib/activity-branches";
 import { CardShortcut } from "./CardShortcut";
 import { revealShelf, ShelfFloor } from "./PinnedShelves";
 import { ActivityEnd } from "./ActivityEnd";
+import { FamilyLine, type CardFamily } from "./FamilyLine";
+import { SettledLead } from "./SettledLead";
 
 export function ActivityView({
   rows,
@@ -96,6 +96,7 @@ export function ActivityView({
   );
   const snoozed = sections.snoozed;
   const settled = sections.settled.filter((c) => !families.headers.has(c.id));
+  const startedCards = { rows, away, draftOf, onSendOpen: onSendDraft };
   return (
     <>
       <div ref={list} className={`sb-cards ${hints ? "shortcuts" : ""}`}>
@@ -116,21 +117,7 @@ export function ActivityView({
             return (
               <Fragment key={c.id}>
                 <SettledLead chat={c} rows={rows} />
-                <div className="sb-started">
-                  {started.map((s, i) => (
-                    <ThreadCard
-                      key={s.id}
-                      chat={s}
-                      rows={rows}
-                      draft={draftOf.get(s.id)}
-                      onSendOpen={onSendDraft}
-                      away={away[s.id]}
-                      jump={undefined}
-                      index={i}
-                      compact
-                    />
-                  ))}
-                </div>
+                <StartedCards started={started} {...startedCards} />
               </Fragment>
             );
           const index = unsent.length + families.cards.indexOf(c);
@@ -155,28 +142,16 @@ export function ActivityView({
                     : undefined
                 }
               />
-              {open && (
-                <div className="sb-started">
-                  {started.map((s, i) => (
-                    <ThreadCard
-                      key={s.id}
-                      chat={s}
-                      rows={rows}
-                      draft={draftOf.get(s.id)}
-                      onSendOpen={onSendDraft}
-                      away={away[s.id]}
-                      jump={undefined}
-                      index={i}
-                      compact
-                    />
-                  ))}
-                </div>
-              )}
+              {open && <StartedCards started={started} {...startedCards} />}
             </Fragment>
           );
         })}
       </div>
-      <ActivityEnd quietHere={!sections.active.length && !unsent.length} />
+      <ActivityEnd
+        quietHere={!sections.active.length && !unsent.length}
+        folds={toggled}
+        onFold={fold}
+      />
       <Shelf
         kind="snoozed"
         label="Snoozed"
@@ -222,7 +197,7 @@ function ThreadCard({
   jump: KeyCombo | undefined;
   index: number;
   /** The threads its agent started, listed under it unless folded. */
-  family?: { started: ChatSummary[]; open: boolean; onFold: () => void };
+  family?: CardFamily<ChatSummary>;
   /** A started thread under its lead: no project line, its state beside the branch. */
   compact?: boolean;
 }) {
@@ -327,26 +302,7 @@ function ThreadCard({
               </span>
             )}
             {family ? (
-              <button
-                className="sb-card-family"
-                aria-expanded={family.open}
-                title={
-                  family.open
-                    ? "Fold the threads it started"
-                    : "Show the threads it started"
-                }
-                onClick={(e) => {
-                  e.stopPropagation();
-                  family.onFold();
-                }}
-              >
-                {family.open ? (
-                  <ChevronDown size={11} />
-                ) : (
-                  <ChevronRight size={11} />
-                )}
-                <span>{familyLine(family.started)}</span>
-              </button>
+              <FamilyLine family={family} />
             ) : draft ? (
               <DraftLine draftKey={draft.key} />
             ) : c.running && c.goal?.status === "active" ? (
@@ -393,49 +349,36 @@ function ThreadCard({
   );
 }
 
-/**
- * A settled lead whose threads still show: one muted line above them, so
- * they keep their place. It goes once they're settled too.
- */
-function SettledLead({
-  chat: c,
+/** The threads a lead's agent started, hung off its card or its header. */
+function StartedCards({
+  started,
   rows,
+  away,
+  draftOf,
+  onSendOpen,
 }: {
-  chat: ChatSummary;
+  started: ChatSummary[];
   rows: SidebarRows;
+  away: Record<string, HandoffView>;
+  draftOf: ReadonlyMap<string, ActivityDraft>;
+  onSendOpen: () => void;
 }) {
-  const { chatId, projects, actions } = rows;
-  const p = projects.get(c.projectId);
   return (
-    <ContextMenu.Root>
-      <ContextMenu.Trigger
-        role="button"
-        tabIndex={0}
-        className={`sb-compact ${chatId === c.id ? "selected" : ""}`}
-        onClick={() => actions.open(c)}
-        onKeyDown={rowKeys(() => actions.open(c))}
-      >
-        <ProjectBadge project={p} />
-        <ThreadTitle
-          className="sb-compact-title"
-          title={c.title}
-          regenerating={actions.regenerating.has(c.id)}
+    <div className="sb-started">
+      {started.map((s, i) => (
+        <ThreadCard
+          key={s.id}
+          chat={s}
+          rows={rows}
+          draft={draftOf.get(s.id)}
+          onSendOpen={onSendOpen}
+          away={away[s.id]}
+          jump={undefined}
+          index={i}
+          compact
         />
-        <small>Settled</small>
-        <button
-          className="sb-card-action icon"
-          title="Move back to activity"
-          aria-label={`Unsettle ${c.title}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            void actions.triage(c, { kind: "unsettle" });
-          }}
-        >
-          <RotateCcw size={13} />
-        </button>
-      </ContextMenu.Trigger>
-      <ThreadRowMenu chat={c} rows={rows} />
-    </ContextMenu.Root>
+      ))}
+    </div>
   );
 }
 

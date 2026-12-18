@@ -79,11 +79,19 @@ export class LiveThreads {
     const ids = z.array(idSchema).max(maxListed).optional().parse(args[0]);
     const asked = ids && new Set(ids);
     const projects = (await this.host.projects()).filter(listsItsThreads);
-    const threads = projects
-      .flatMap((p) => this.host.chats.list(p.id))
-      .flatMap((c) => {
+    const chats = projects.flatMap((p) => this.host.chats.list(p.id));
+    const listedIds = new Map(
+      chats.flatMap((c) => {
         const id = followedBy(c, deviceId);
-        return id && (!asked || asked.has(id)) ? [listed(c, id)] : [];
+        return id ? [[c.id, id] as const] : [];
+      }),
+    );
+    const threads = chats
+      .flatMap((c) => {
+        const id = listedIds.get(c.id);
+        if (!id || (asked && !asked.has(id))) return [];
+        const leadId = c.startedBy && listedIds.get(c.startedBy.chatId);
+        return [listed(c, id, leadId)];
       })
       .sort((a, b) => b.updated - a.updated)
       .slice(0, maxListed);
@@ -221,7 +229,12 @@ export function followedBy(chat: ChatSummary, deviceId: string) {
   if (from.deviceId === deviceId && stillHere) return from.id;
 }
 
-function listed(chat: ChatSummary, id: string): ComputerThread {
+/** The thread as the device lists it; `leadId` is what it lists the one that started it by. */
+function listed(
+  chat: ChatSummary,
+  id: string,
+  leadId: string | undefined,
+): ComputerThread {
   return {
     id,
     projectId: chat.projectId,
@@ -230,6 +243,9 @@ function listed(chat: ChatSummary, id: string): ComputerThread {
     updated: chat.updated,
     ...(chat.branch ? { branch: chat.branch } : {}),
     ...(chat.provider ? { provider: chat.provider } : {}),
+    ...(chat.startedBy && leadId
+      ? { startedBy: { chatId: leadId, agent: chat.startedBy.agent } }
+      : {}),
     ...(chat.running
       ? {
           running: true as const,

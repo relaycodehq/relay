@@ -87,7 +87,7 @@ afterEach(async () => {
 /** What the toolbar's usage control shows for a thread, once readings arrive. */
 async function show(props: {
   provider: string;
-  computer?: { id: string };
+  computer?: { id: string; name: string };
   cost?: ThreadCost;
 }) {
   const client = new QueryClient({
@@ -143,33 +143,22 @@ it("shows nothing at all when there are no limits and nothing has cost", async (
   expect(host.querySelector("button")).toBeNull();
 });
 
-it("doesn't show this computer's Go limits for a project on another", async () => {
-  usage.mockResolvedValue(limits("opencode"));
-  const shown = await show({
-    provider: "opencode",
-    computer: { id: "mini" },
-    cost,
-  });
-  expect(shown.ring).toBe(false);
-  expect(shown.cost).toBe("This thread cost $0.42");
-  expect(usage).not.toHaveBeenCalled();
-});
-
-it("leaves the toolbar slot empty for a remote OpenCode thread with no cost", async () => {
-  const shown = await show({ provider: "opencode", computer: { id: "mini" } });
-  expect(shown.control).toBeNull();
-  expect(usage).not.toHaveBeenCalled();
-});
-
-it("still shows the other agents' limits, on this computer or another", async () => {
-  usage.mockResolvedValue(limits("claude"));
-  expect((await show({ provider: "claude" })).ring).toBe(true);
-  await act(async () => root.unmount());
-  root = createRoot(host);
-  expect(
-    (await show({ provider: "claude", computer: { id: "mini" } })).ring,
-  ).toBe(true);
-});
+it.each(["opencode", "claude", "antigravity"] as const)(
+  "shows the %s limits of the computer the project lives on",
+  async (provider) => {
+    // Not signed in here, where the thread doesn't run.
+    usage.mockImplementation(async (p, _force, _account, computerId) =>
+      computerId === "mini"
+        ? { ...limits("claude"), provider: p }
+        : { provider: p, windows: [], message: "Not signed in" },
+    );
+    const computer = { id: "mini", name: "Mini" };
+    const shown = await show({ provider, computer, cost });
+    expect(shown.ring).toBe(true);
+    expect(shown.cost).toBe("This thread cost $0.42");
+    expect(usage).toHaveBeenCalledWith(provider, false, "default", "mini");
+  },
+);
 
 it("shows the price alone for an agent without limits", async () => {
   const shown = await show({ provider: "amp", cost });

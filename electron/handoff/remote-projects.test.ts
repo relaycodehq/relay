@@ -297,3 +297,61 @@ it("asks a computer from before saved secrets to update, rather than listing non
     remote.forward("projectSecrets", ["p"], () => {}),
   ).rejects.toThrow("Update Relay on Studio");
 });
+
+/** A paired computer speaking `bridge`, whose Codex reports limits and a saved reset. */
+function withUsage(bridge: number) {
+  const usage = {
+    provider: "codex",
+    windows: [
+      { kind: "weekly", usedPercent: 40, resetsAt: null, periodMs: 1000 },
+    ],
+    message: null,
+    resets: { count: 1, usable: 1, credits: [] },
+  };
+  const call = vi.fn(async (method: string, ..._: unknown[]) =>
+    method === "computerInfo" ? { bridge } : usage,
+  );
+  const computers = {
+    onEvent: () => {},
+    onOnline: () => {},
+    get: () => ({ id: "pc", name: "Studio" }),
+    status: () => "online",
+    list: () => [],
+    asleep: () => false,
+    connected: async () => ({ call }),
+  } as unknown as Computers;
+  const remote = new RemoteProjects(computers, {} as unknown as Projects);
+  return { call, remote };
+}
+
+it("reads limits on the project's computer, leaving out resets that would be spent here", async () => {
+  const { call, remote } = withUsage(47);
+  const usage = await remote.providerUsage("pc", "codex", true);
+  expect(usage.windows).toHaveLength(1);
+  expect(usage.resets).toBeNull();
+  expect(call).toHaveBeenLastCalledWith("computerCall", "providerUsage", [
+    "codex",
+    true,
+  ]);
+});
+
+it("reads limits a newer computer says more about", async () => {
+  const { call, remote } = withUsage(47);
+  const answer = call.getMockImplementation()!;
+  call.mockImplementation(async (method, ...args) => ({
+    ...(await answer(method, ...args)),
+    addedLater: true,
+  }));
+  const usage = await remote.providerUsage("pc", "codex", false);
+  expect(usage.windows).toHaveLength(1);
+});
+
+it("says an older computer needs an update to show its limits", async () => {
+  const { call, remote } = withUsage(46);
+  const usage = await remote.providerUsage("pc", "codex", false);
+  expect(usage).toMatchObject({
+    windows: [],
+    message: expect.stringContaining("Update Relay"),
+  });
+  expect(call).not.toHaveBeenCalledWith("computerCall", expect.anything());
+});

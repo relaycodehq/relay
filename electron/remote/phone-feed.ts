@@ -113,6 +113,7 @@ export class PhoneFeed {
     this.broadcast({ kind: "presence", present });
   }
 
+  /** The threads the sidebar lists: not ones of another computer only looked at. */
   private summaries() {
     return (
       (this.projectIds ?? [])
@@ -123,7 +124,7 @@ export class PhoneFeed {
             return [];
           }
         })
-        .filter((c) => !c.archivedAt && !chatIsEmpty(c))
+        .filter((c) => !c.archivedAt && !c.sentTo?.peek && !chatIsEmpty(c))
         .sort((a, b) => b.updated - a.updated)
         .slice(0, 300)
         .map(summaryForPhone)
