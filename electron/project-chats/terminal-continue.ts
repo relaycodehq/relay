@@ -224,8 +224,9 @@ export class TerminalContinue {
     },
   ): ProjectChat {
     const now = Date.now();
+    // A session file's mtime can include fractions of a millisecond.
     const updated = importing
-      ? Math.max(session.updated, last.created, last.ended ?? 0)
+      ? Math.max(Math.trunc(session.updated), last.created, last.ended ?? 0)
       : now;
     const chat: ProjectChat = {
       id: randomUUID(),

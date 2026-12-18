@@ -1502,6 +1502,26 @@ it("headless startup watches initially disconnected Tailscale and respects saved
   }
 });
 
+it("sends whole milliseconds for existing imports in the overview and live thread list", async () => {
+  const { remote, summary } = await desktop();
+  const at = 1_700_000_000_000;
+  const mtime = at + 0.75;
+  summary.updated = mtime;
+  summary.seenAt = mtime;
+  summary.settledAt = mtime;
+  const link = parsePairingUrl((await remote.pairing()).url)!;
+  const p = phone({ link, device: "Pixel" });
+  await p.until("online");
+
+  const times = { updated: at, seenAt: at, settledAt: at };
+  expect((await p.client.call("overview")).chats[0]).toMatchObject(times);
+  remote.chatsEvent({ projectId, chats: [summary] });
+  await p.untilEvents((events) => events.some((e) => e.kind === "chats"));
+  const live = p.events.find((e) => e.kind === "chats");
+  expect(live?.chats[0]).toMatchObject(times);
+  expect(summary.updated).toBe(mtime);
+});
+
 it("carries manual unread marks in overview and live summaries, and clears them", async () => {
   const { remote, summary } = await desktop();
   summary.markedUnread = true;
