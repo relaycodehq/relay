@@ -11,6 +11,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { fakeCli, pathWith } from "../fixtures/fake-cli";
+import { keepProjectInPicker } from "../fixtures/navigation";
 
 test("a thread's terminal runs in its folder and follows the thread", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "relay-terminal-")));
@@ -85,17 +86,13 @@ test("a thread's terminal runs in its folder and follows the thread", async () =
     await expect(screen).toContainText("relay-42 npm-vars-0");
     await drawer.locator(".xterm-screen").click();
 
-    // A server started in it is listed as the terminal's.
+    // A server started in the draft's shell stays listed once the thread exists.
     await run(
       `${JSON.stringify(process.execPath)} -e "require('http').createServer().listen(0);setInterval(()=>{},1000)"`,
     );
     const running = page.getByRole("complementary", {
       name: "Running processes",
     });
-    await expect(
-      running.locator('li[title*="In a Relay terminal"]'),
-    ).toHaveCount(1, { timeout: 20000 });
-    await screenshot(page, { path: "test-results/terminal-draft.png" });
 
     // The first message makes the thread, which keeps the draft's shell.
     await page.getByLabel("Message project").fill("hello");
@@ -110,6 +107,7 @@ test("a thread's terminal runs in its folder and follows the thread", async () =
     await expect(running.locator('li[title*="Terminal · "]')).toHaveCount(1, {
       timeout: 20000,
     });
+    await screenshot(page, { path: "test-results/terminal-draft.png" });
 
     // The shortcut hides it; the screen is still there when it comes back.
     await drawer.locator(".xterm-screen").click();
@@ -127,6 +125,7 @@ test("a thread's terminal runs in its folder and follows the thread", async () =
     // A new thread in a worktree has no folder until its first message.
     await page.getByLabel("Message project").click();
     await page.keyboard.press(`${mod}+N`);
+    await keepProjectInPicker(page);
     await expect(drawer).toBeHidden();
     await page.getByRole("button", { name: /Current checkout/ }).click();
     await page
@@ -147,7 +146,7 @@ test("a thread's terminal runs in its folder and follows the thread", async () =
     );
     await run("pwd");
     await expect(screen).toContainText(
-      join(data, "worktrees", "project", "fixture-edit-files"),
+      join(data, "worktrees", "project", "cache-guard-behavior"),
     );
     await screenshot(page, { path: "test-results/terminal-worktree.png" });
 

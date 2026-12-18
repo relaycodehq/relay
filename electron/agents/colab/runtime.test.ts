@@ -267,16 +267,24 @@ describe("ColabGpuRuntime", () => {
     );
 
     const runtime = new ColabGpuRuntime();
+    // Claim the turn synchronously on entering "running" so a slow tick can't fire the 120ms idle timer first.
+    const entered = new Promise<void>((resolve) => {
+      const off = runtime.subscribe((state) => {
+        if (state.status !== "running") return;
+        off();
+        runtime.beginTurn();
+        resolve();
+      });
+    });
     await runtime.start({
       tier: "2.51",
       context: 131072,
       idleStopMinutes: 30,
       port: modelPort,
     });
-    await waitForStatus(runtime, (s) => s.status === "running");
+    await entered;
 
     // Hold an active turn past the 120ms idle window: VM must stay running.
-    runtime.beginTurn();
     await new Promise((r) => setTimeout(r, 200));
     expect(runtime.state().status).toBe("running");
 

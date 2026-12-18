@@ -85,13 +85,14 @@ test("moves a started thread into a branch's worktree and back to the project fo
     await screenshot(page, { path: "test-results/branch-switch-list.png" });
     await page.getByRole("option", { name: /panel/ }).click();
     await expect(page.getByText("Switched to panel")).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "panel", exact: true }),
-    ).toBeVisible();
+    const branchButton = page.locator(
+      '.composer-branch-trigger[title="Switch this thread\'s branch"]',
+    );
+    await expect(branchButton).toHaveText("panel");
     await screenshot(page, { path: "test-results/branch-switch-joined.png" });
     expect(git(repo, "branch", "--show-current")).toBe("main");
 
-    await page.getByRole("button", { name: "panel", exact: true }).click();
+    await branchButton.click();
     await page.getByRole("option", { name: /^main/ }).click();
     await expect(
       page.getByRole("button", { name: "main", exact: true }),

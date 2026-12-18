@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { fixtureServer } from "../fixtures/gitea";
 import { fakeCli, pathWith } from "../fixtures/fake-cli";
-import { keepProjectInPicker } from "../fixtures/navigation";
+import { keepProjectInPicker, openThreadCard } from "../fixtures/navigation";
 
 /** Relay with fake Codex and Claude on its PATH. */
 async function launch(root: string, withOpenRouter = false) {
@@ -247,7 +247,10 @@ test("reviews uncommitted changes with two agents, then fixes a finding with the
         })
         .first(),
     ).toBeVisible();
-    await expect(report.locator(".deep-review-task")).toHaveCount(1);
+    const tasks = report.locator(
+      ".deep-review-task:not(.deep-review-dropped-row)",
+    );
+    await expect(tasks).toHaveCount(1);
     await expect(report).toContainText("queue.ts");
     await expect(report).toContainText("L3");
     await expect(page.locator(".deep-review-dropped")).toContainText(
@@ -262,7 +265,7 @@ test("reviews uncommitted changes with two agents, then fixes a finding with the
     const drawn = await tag.elementHandle();
     await report.getByRole("button", { name: /^Dismiss / }).click();
     await report.getByRole("button", { name: "Undo" }).click();
-    await expect(report.locator(".deep-review-task")).toHaveAttribute(
+    await expect(tasks).toHaveAttribute(
       "data-status",
       "open",
     );
@@ -307,8 +310,9 @@ test("reviews uncommitted changes with two agents, then fixes a finding with the
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
-    expect(records.find((r) => r.review)?.review.target).toEqual({
-      type: "uncommittedChanges",
+    expect(records.find((r) => r.review)?.review.target).toMatchObject({
+      type: "custom",
+      instructions: expect.stringContaining("Review the uncommitted changes"),
     });
   } finally {
     await app?.close();
@@ -351,7 +355,7 @@ test("a message sent after a deep review failed to start gets a thread of its ow
       .getByRole("button", { name: "Start deep review", exact: true })
       .click();
     await expect(
-      page.getByText("main has no commits that aren't on other."),
+      page.getByText("other has no commits that aren't on main."),
     ).toBeVisible();
 
     await page
@@ -471,12 +475,15 @@ test("reviews another branch into main from a checkout on main", async () => {
     await expect(
       page.locator(".composer-branch-trigger.workspace-trigger.static"),
     ).toHaveText("device-panel");
-    const stat = page.locator(".pane-toggle-stat");
-    await expect(stat).toHaveCount(0);
+    await openThreadCard(page);
+    const changes = page
+      .getByRole("complementary", { name: "Running processes" })
+      .locator(".running-changes");
+    await expect(changes).toContainText("No changes yet");
     await writeFile(join(folder, "fix.ts"), "export const a = 1;\n");
-    await expect(stat).toHaveAttribute(
+    await expect(changes.locator(".diff-stat")).toHaveAttribute(
       "aria-label",
-      "1 lines added, 0 removed",
+      "1 additions, 0 deletions",
     );
     await screenshot(page, {
       path: join(tmpdir(), "relay-deep-review-other-branch-folder.png"),
@@ -504,7 +511,9 @@ test("the next findings wait until the lead has finished a fix", async () => {
       .getByRole("button", { name: "Start deep review", exact: true })
       .click();
     const report = page.locator(".deep-review-report");
-    await expect(report.locator(".deep-review-task")).toHaveCount(2, {
+    await expect(
+      report.locator(".deep-review-task:not(.deep-review-dropped-row)"),
+    ).toHaveCount(2, {
       timeout: 20000,
     });
     await report.getByRole("button", { name: "Fix selected (1)" }).click();

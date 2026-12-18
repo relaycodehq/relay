@@ -177,14 +177,15 @@ test("assigned Azure DevOps work items appear under a new thread and Jev narrows
       name: "Settings",
       exact: true,
     });
-    // Source control keeps only the pull request and CI hosts.
+    // Source control holds the pull request and CI hosts (GitHub, Gitea, Azure DevOps);
+    // work items have their own switch below.
     await settings.getByRole("button", { name: "Integrations" }).click();
     await expect(
       settings.getByRole("region", { name: "Source control" }),
     ).toContainText("Gitea");
     await expect(
       settings.getByRole("region", { name: "Source control" }),
-    ).not.toContainText("Azure DevOps");
+    ).toContainText("Azure DevOps");
 
     // Azure DevOps has a row of its own; switching it on opens it to set it up.
     const plugin = settings.getByRole("region", { name: "Work items" });
@@ -213,6 +214,11 @@ test("assigned Azure DevOps work items appear under a new thread and Jev narrows
     await expect(plugin.getByRole("button", { name: "Replace" })).toHaveCount(
       2,
     );
+    const showLicensing = plugin.getByRole("switch", {
+      name: "Show work items in licensing",
+    });
+    await showLicensing.click();
+    await expect(showLicensing).toBeChecked();
     await plugin.getByLabel("licensing hints").fill("Licensing, license keys");
     await plugin.getByLabel("licensing hints").press("Enter");
     await expect(plugin.getByLabel("licensing hints")).toHaveValue(

@@ -16,6 +16,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import {
+  keepProjectInPicker,
   openInFileTree,
   openSurface,
 } from "../fixtures/navigation";
@@ -306,6 +307,7 @@ test("each thread keeps the panes it had open", async () => {
 
     // A new thread starts with the chat alone, then opens Files beside it.
     await page.keyboard.press(`${mod}+N`);
+    await keepProjectInPicker(page);
     await expect.poll(order).toEqual(["chat"]);
     // Its panel starts on the picker, without the first thread's History.
     await toggle("Panel").click();

@@ -191,15 +191,16 @@ test("local editor uses committed history and does not assign an author to a dif
   await writeFile(join(root, path), "// Local insertion\n" + after);
   await page.getByRole("button", { name: "Edit locally", exact: true }).click();
   const editor = page.getByRole("dialog", { name: /Edit locally/ });
-  const gutter = (side: string, line: number) =>
+  const gutter = (line: number) =>
     editor.locator(
-      `[data-${side}] [data-column-number="${line}"] [data-line-number-content]`,
+      `.cm-lineNumbers .cm-gutterElement[data-column-number="${line}"]`,
     );
-  await gutter("deletions", 2).hover();
+  // Line 1 is the local-only insertion; line 3 is committed line 2 (shifted by one).
+  await gutter(3).hover();
   await expect(tooltip()).toContainText("Bob Reviewer");
-  await gutter("additions", 3).hover();
+  await gutter(1).hover();
   await expect(tooltip()).toContainText(
-    "This local version differs from the PR",
+    "Changed here since PR head, not committed yet.",
   );
   await expect(tooltip()).not.toContainText("Bob Reviewer");
   await editor.getByRole("button", { name: "Done", exact: true }).click();

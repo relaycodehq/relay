@@ -104,11 +104,11 @@ test("keeps a started PR review in the sidebar and remembers the sidebar beside 
     await expect(page.locator("diffs-container")).toBeVisible();
     await expect(sidebar).not.toHaveClass(/overlay/);
 
-    // Hidden beside it, it's hidden there again, and back with the chat alone.
+    // Hidden beside it, it stays hidden when the review closes and when it opens again.
     await page.getByRole("button", { name: "Hide sidebar" }).click();
     await expect(sidebar).toHaveClass(/overlay/);
     await page.getByRole("button", { name: "Close review" }).click();
-    await expect(sidebar).not.toHaveClass(/overlay/);
+    await expect(sidebar).toHaveClass(/overlay/);
     await page
       .getByRole("button", { name: "Review changes →", exact: true })
       .click();

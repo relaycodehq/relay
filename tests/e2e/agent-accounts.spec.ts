@@ -130,11 +130,8 @@ test("picks the account in Settings, switches it from the model picker, and runs
     await page
       .getByRole("button", { name: "Choose model and provider" })
       .click();
-    const tabs = page.getByRole("radiogroup", { name: "Claude account" });
-    await expect(tabs.getByRole("radio", { name: /Work/ })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    const account = page.getByRole("combobox", { name: "Claude account" });
+    await expect(account).toHaveValue("work");
     await screenshot(page, {
       path: join(tmpdir(), "relay-agent-accounts-picker.png"),
     });

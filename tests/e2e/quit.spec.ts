@@ -143,7 +143,10 @@ test("dev IPC keeps unsaved edits on cancellation, then quits cleanly on retry",
     await expect.poll(() => debugUrl).toMatch(/^ws:\/\//);
     browser = await chromium.connectOverCDP(debugUrl);
     await expect.poll(() => messages).toContain("relay:dev-ready");
-    const page = browser.contexts()[0]!.pages()[0]!;
+    await expect
+      .poll(() => browser!.contexts().flatMap((c) => c.pages()).length)
+      .toBeGreaterThan(0);
+    const page = browser.contexts().flatMap((c) => c.pages())[0]!;
     // Electron owns the unload dialog; don't let CDP dismiss it.
     page.on("dialog", () => {});
     await page.waitForLoadState();

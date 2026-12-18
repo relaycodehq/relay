@@ -160,7 +160,7 @@ test("unsaved editor diagnostics and navigation work, then restore disk diagnost
   );
   expect(await readFile(join(repo.root, reviewPath), "utf8")).toBe(reviewCode);
   const token = editor
-    .locator("[data-char]")
+    .locator("span")
     .filter({ hasText: /^greet$/ })
     .last();
   await token.click({ modifiers: [modifier] });
@@ -183,7 +183,7 @@ test("unsaved editor diagnostics and navigation work, then restore disk diagnost
     "Type 'string' is not assignable to type 'number'",
   );
   await expect(
-    editorDialog.locator("[data-marker-range]").first(),
+    editorDialog.locator(".cm-lintRange-error").first(),
   ).toBeVisible();
   await page.evaluate(() => {
     document.documentElement.dataset.theme = "dark";

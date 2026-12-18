@@ -33,6 +33,11 @@ export const test = base.extend<{ relayAppCleanup: void }>({
   ],
 });
 
+/** Hands a test-launched app back to caller cleanup (e.g. a serial spec's afterAll). */
+export function keepAppOpen(app: ElectronApplication) {
+  activeApps?.delete(app);
+}
+
 /** Electron must launch as an app even when the test runner itself runs under Electron. */
 export function relayEnv(
   env: Record<string, string | undefined> = process.env,

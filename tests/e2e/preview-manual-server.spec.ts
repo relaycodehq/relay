@@ -240,6 +240,10 @@ test("discovers manual servers and opens them at their own localhost address", a
 
     // Let the fake agent create a real worktree: the normal activity watcher
     // must credit it before the Browser can use its server.
+    const manualChat = await page.evaluate(
+      (id) => window.relay.createProjectChat(id, { kind: "project" }),
+      project!.id,
+    );
     const manualFolder = join(root, "manual-worktree");
     await page.evaluate(
       ({ id, folder }) =>
@@ -251,7 +255,7 @@ test("discovers manual servers and opens them at their own localhost address", a
           runtimeMode: "full-access",
           interactionMode: "default",
         }),
-      { id: ordinary.id, folder: manualFolder },
+      { id: manualChat.id, folder: manualFolder },
     );
     await expect
       .poll(
@@ -264,7 +268,7 @@ test("discovers manual servers and opens them at their own localhost address", a
                 chat.agentWorktrees?.some((w) => w.path === folder)
               );
             },
-            { id: ordinary.id, folder: manualFolder },
+            { id: manualChat.id, folder: manualFolder },
           ),
         { timeout: 30_000 },
       )
@@ -277,7 +281,7 @@ test("discovers manual servers and opens them at their own localhost address", a
           page.evaluate(
             ({ projectId, chatId }) =>
               window.relay.openPreview(projectId, chatId),
-            { projectId: project!.id, chatId: ordinary.id },
+            { projectId: project!.id, chatId: manualChat.id },
           ),
         { timeout: 20_000 },
       )

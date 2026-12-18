@@ -88,7 +88,10 @@ test("a headless Relay reads answers aloud to a phone, its engine run in a worke
       supported: true,
       engine: true,
     });
-    expect(settings.speech.dictation.engine).toBe(false);
+    expect(settings.speech.dictation).toMatchObject({
+      engine: true,
+      model: { status: "missing" },
+    });
 
     const { url } = JSON.parse(relay("pair", "--json"));
     phone = new RemoteClient({

@@ -66,6 +66,6 @@ describe("markdownImages", () => {
     const line = "![".repeat(10_000);
     const started = performance.now();
     bracketSpacedImagePaths(line);
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });

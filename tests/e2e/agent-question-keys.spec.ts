@@ -87,16 +87,17 @@ test("digits typed in the Files editor stay in the editor while the agent asks a
       page.getByRole("button", { name: "Stop answer", exact: true }),
     ).toHaveCount(0);
     const openAnswered = async () => {
-      await page
-        .locator(".agent-activity > summary")
-        .filter({ hasText: "Asked you 1 question" })
-        .click();
+      const activity = page
+        .locator(".agent-activity")
+        .filter({ hasText: "Asked you 1 question" });
+      // Wait for the end-of-turn fold animation to finish before opening the trace.
+      await expect(activity).not.toHaveAttribute("open", "");
+      await activity.locator("> summary").click();
       const answered = page.locator(".agent-trace .answered-questions");
       await expect(answered).toHaveCount(1);
       await expect(answered.locator("summary")).toHaveText(
         "Asked you 1 question",
       );
-      await answered.locator("summary").click();
       await expect(answered).toContainText(
         "Which approach should the plan use?",
       );

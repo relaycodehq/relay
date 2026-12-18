@@ -55,7 +55,7 @@ test("organizes project groups, preserves child expansion across restart, and ce
     const topGroups = async () =>
       (
         await page
-          .locator("section.sb-folder")
+          .locator('section.sb-folder[aria-label^="Group "]')
           .evaluateAll((sections) =>
             sections.map((s) => s.getAttribute("aria-label")!.slice(6)),
           )
@@ -153,7 +153,9 @@ test("organizes project groups, preserves child expansion across restart, and ce
     }
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(
-      page.locator(".composer-branch-trigger:not(.workspace-trigger)"),
+      page.locator(
+        ".composer-branch-trigger:not(.workspace-trigger):not(.linked-trigger)",
+      ),
     ).toContainText("main");
     await screenshot(page, {
       path: "test-results/screenshots/58-project-folders.png",

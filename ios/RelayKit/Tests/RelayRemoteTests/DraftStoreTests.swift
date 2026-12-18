@@ -55,7 +55,7 @@ private final class Computer: DraftLink, @unchecked Sendable {
             main[write.key] = SharedDraft(
                 key: write.key, rev: rev, at: at, by: who, origin: current?.origin ?? by, text: text, other: other)
         }
-        if let sent = write.sent, !stale {
+        if write.sent != nil, !stale {
             make("", nil)
         } else if let sent = write.sent, let current {
             let now = current.text.trimmingCharacters(in: .whitespaces)

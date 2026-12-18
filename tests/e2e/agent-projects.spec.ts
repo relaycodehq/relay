@@ -214,7 +214,7 @@ test("an agent adds a project only through the user, then starts and messages th
     await expect(send).toBeVisible({ timeout: 15000 });
     await send.getByRole("button", { name: /^Send to/ }).click();
     await expect(send).toContainText(
-      "Always lets this thread start, message, stop and settle any thread",
+      "Always lets every thread's agent start, message, stop and settle any thread",
     );
     await send.getByRole("button", { name: "Always", exact: true }).click();
     expect(await sent()).toBe("Sent.");
@@ -259,13 +259,25 @@ test("an agent adds a project only through the user, then starts and messages th
     ).toBe("Settled.");
     await expect(page.getByRole("region", { name: /\?$/ })).toHaveCount(0);
 
-    // Taken back from the thread's menu, it asks again.
+    // Taken back from Settings → Threads, it asks again.
     await page
-      .locator(".sb-thread-row", { has: page.locator(".sb-thread.selected") })
-      .click({ button: "right" });
-    await page
-      .getByRole("menuitem", { name: "Stop letting it drive threads" })
+      .getByRole("button", { name: "Open settings", exact: true })
       .click();
+    const settings = page.getByRole("region", {
+      name: "Settings",
+      exact: true,
+    });
+    await settings
+      .getByRole("navigation", { name: "Settings categories" })
+      .getByRole("button", { name: "Threads", exact: true })
+      .click();
+    const driveSwitch = settings.getByRole("switch", {
+      name: "Let agents drive other threads",
+    });
+    await expect(driveSwitch).toBeChecked();
+    await driveSwitch.click();
+    await expect(driveSwitch).not.toBeChecked();
+    await settings.getByRole("button", { name: "Back to app" }).click();
     const stopped = await callTool(page, "stop_thread", { id: own.id });
     const stop = page.getByRole("region", { name: /^Stop “.*”\?$/ });
     await expect(stop).toBeVisible({ timeout: 15000 });

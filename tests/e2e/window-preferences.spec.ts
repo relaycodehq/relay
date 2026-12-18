@@ -179,10 +179,26 @@ test("thread windows follow preferences, keep their zoom, and preserve a 13 px p
       .getByRole("navigation", { name: "Settings categories" })
       .getByRole("button", { name: "Composer", exact: true })
       .click();
+    // Wait for the debounced settings.json write to broadcast to the popped-out window.
+    const synced = own.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const off = window.relay.onSettingsFile((next) => {
+            if (
+              (next.values.chat as { sendKey?: string } | undefined)
+                ?.sendKey === "shift-enter"
+            ) {
+              off();
+              requestAnimationFrame(() => resolve());
+            }
+          });
+        }),
+    );
     await settings
       .getByRole("region", { name: "Send messages with", exact: true })
       .getByRole("button", { name: "Shift Enter", exact: true })
       .click();
+    await synced;
     await settings.getByRole("button", { name: "Back to app" }).click();
     const note = "Keep this as a draft until Shift Enter";
     await expect(

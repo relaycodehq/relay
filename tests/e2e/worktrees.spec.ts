@@ -146,9 +146,12 @@ test("a worktree thread is its own branch: the header follows it, commits there 
 
     // What the branch has that main doesn't lists beside the editor, and a
     // file opens with its changes since main.
-    const menu = page.getByRole("button", { name: /^Worktree/ });
-    await expect(menu.getByLabel("2 files not in main")).toBeVisible();
+    await openThreadCard(page);
+    const menu = page.locator("button.composer-branch-trigger.workspace-trigger");
     await menu.click();
+    await expect(page.locator(".worktree-menu")).toContainText(
+      "2 files not in main",
+    );
     await screenshot(page, { path: "test-results/worktree-menu.png" });
     await page.getByRole("menuitem", { name: "Changes against main" }).click();
     const changes = page.getByRole("region", { name: "Changes against main" });
@@ -174,6 +177,7 @@ test("a worktree thread is its own branch: the header follows it, commits there 
         .trim()
         .split("\n")[0],
     );
+    await openThreadCard(page);
     const running = page.getByRole("complementary", {
       name: "Running processes",
     });
@@ -185,7 +189,7 @@ test("a worktree thread is its own branch: the header follows it, commits there 
       await page.getByRole("button", { name: "More Git actions" }).click();
       await page.getByRole("menuitem", { name: "Commit", exact: true }).click();
       const sheet = page.getByRole("dialog", { name: "Commit" });
-      await sheet.getByLabel("Commit message").fill(message);
+      await sheet.getByLabel("Commit message", { exact: true }).fill(message);
       await sheet.getByRole("button", { name: "Commit", exact: true }).click();
       await expect(sheet).toBeHidden();
     };
@@ -236,7 +240,13 @@ test("a worktree thread is its own branch: the header follows it, commits there 
     await page
       .getByRole("button", { name: "Send message", exact: true })
       .click();
-    await expect(menu.getByLabel("1 file not in main")).toBeVisible();
+    await expect(page.locator(".project-message.assistant")).toHaveCount(2);
+    await expect(
+      page.getByRole("button", { name: "Stop answer", exact: true }),
+    ).toHaveCount(0);
+    await expect
+      .poll(() => readFile(join(worktree, "README.md"), "utf8"))
+      .toBe("# Cache\nEdited by the agent.\nEdited by the agent.\n");
     await writeFile(
       join(repo, "README.md"),
       "# Cache\nEdited by the agent.\nMine too.\n",
@@ -257,9 +267,7 @@ test("a worktree thread is its own branch: the header follows it, commits there 
     expect(marked).toContain("<<<<<<<");
     expect(marked).toContain("Mine too.");
     await sheet.getByRole("button", { name: "Close dialog" }).click();
-    await page
-      .getByRole("button", { name: "Local changes", exact: true })
-      .click();
+    await openThreadChanges(page);
     await expect(
       local
         .getByRole("button", { name: "Conflict README.md", exact: true })
@@ -267,6 +275,7 @@ test("a worktree thread is its own branch: the header follows it, commits there 
     ).toBeVisible();
 
     // Removing asks first while changes aren't in main; the process stops with it.
+    await openThreadCard(page);
     await menu.click();
     await page.getByRole("menuitem", { name: "Remove worktree" }).click();
     await page
@@ -279,7 +288,7 @@ test("a worktree thread is its own branch: the header follows it, commits there 
     expect(existsSync(worktree)).toBe(false);
     expect(git("branch", "--list", "relay/cache-guard-behavior")).toBe("");
     // It was the only process, so the list goes away.
-    await expect(running).toBeHidden();
+    await expect(running.locator(".running-tasks-list")).toHaveCount(0);
   } finally {
     if (server)
       try {

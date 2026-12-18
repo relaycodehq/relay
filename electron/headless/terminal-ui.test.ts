@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { row, Screen } from "./terminal-ui";
 
 const plain = (text: string) => text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
@@ -22,6 +22,8 @@ function terminal(columns = 80) {
   });
   return { out, keys, written, press: (k: string) => keys.emit("data", k) };
 }
+
+beforeEach(() => vi.stubEnv("TERM", "xterm-256color"));
 
 afterEach(() => vi.unstubAllEnvs());
 

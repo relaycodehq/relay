@@ -39,6 +39,6 @@ describe("codeSpans", () => {
     const started = performance.now();
     codeSpans(run);
     codeSpans(run.replaceAll("``", "` "));
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });

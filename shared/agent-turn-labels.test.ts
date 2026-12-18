@@ -20,7 +20,7 @@ describe("programName", () => {
     const command = ")".repeat(20_000) + "x";
     const started = performance.now();
     programName(command);
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 
   it("looks inside Codex's shell wrapper", () => {

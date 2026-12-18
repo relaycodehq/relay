@@ -45,10 +45,13 @@ test("settings search keeps its query, opens highlighted matches and scrolls to 
     await expect(
       settings.getByRole("heading", { name: "Search results" }),
     ).toBeVisible();
-    await expect(settings.locator(".settings-result mark")).toHaveText([
-      "cache",
-      "cache",
-    ]);
+    await expect(
+      settings
+        .getByRole("button", {
+          name: "Open Prompt cache fire and ice in Composer",
+        })
+        .locator("mark"),
+    ).toHaveText(["cache", "cache"]);
     await screenshot(page, {
       path: "test-results/screenshots/settings-search-results.png",
     });

@@ -181,8 +181,10 @@ test("gives an agent an advisor from /advisor, picked from its list or typed", a
   await input.fill("/advis");
   await input.press("Enter");
   await expect(input).toHaveText(/^\/advisor\s*$/);
-  for (const value of ["fable", "opus", "sonnet", "off"])
+  // The thread's own model isn't offered as its advisor.
+  for (const value of ["fable", "opus", "off"])
     await expect(option(new RegExp(`/advisor ${value}`))).toBeVisible();
+  await expect(option(/\/advisor sonnet/)).toHaveCount(0);
   await screenshot(page, {
     path: join(tmpdir(), "relay-advisor-command.png"),
     animations: "disabled",
@@ -193,11 +195,13 @@ test("gives an agent an advisor from /advisor, picked from its list or typed", a
   await expect(input).toHaveText("");
   await input.fill("/advisor ");
   await expect(option(/\/advisor opus.*Current/)).toBeVisible();
-  // On Opus, Claude can't ask a weaker Sonnet itself; Relay asks it.
+  // On Opus, weaker Claudes aren't offered; stronger Claude and other vendors still are.
   await input.fill("/model opus");
   await input.press("Enter");
   await input.fill("/advisor ");
-  await expect(option(/\/advisor sonnet.*through Relay/)).toBeVisible();
+  await expect(option(/\/advisor sonnet/)).toHaveCount(0);
+  await expect(option(/\/advisor fable/)).toBeVisible();
+  await expect(option(/\/advisor gpt-6-sol/)).toBeVisible();
   // Any agent can have one: Codex, advised by Claude.
   await input.fill("/provider co");
   await input.press("Enter");

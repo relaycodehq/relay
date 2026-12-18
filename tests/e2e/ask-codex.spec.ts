@@ -4,6 +4,7 @@ import {
   relayEnv,
   test,
   expect,
+  keepAppOpen,
   _electron as electron,
   type ElectronApplication,
   type Page,
@@ -32,6 +33,7 @@ const git = (...args: string[]) =>
   execFileSync("git", ["-C", root, ...args], { encoding: "utf8" }).trim();
 const launch = async () => {
   app = await electron.launch({ args: ["tests/fixtures/launch.cjs"], env });
+  keepAppOpen(app);
   page = await app.firstWindow();
   await app.evaluate(({ dialog, shell }, root) => {
     dialog.showOpenDialog = async () => ({
@@ -391,10 +393,11 @@ test("line questions can run in a read-only Claude Code session", async () => {
   expect(captured.cwd).toBe(await realpath(root));
   // Max effort carries over from Codex because Claude supports it too.
   expect(captured.args.slice(0, -1)).toEqual([
-    "--disallowedTools",
-    "Edit,Write,NotebookEdit",
     "--effort",
     "max",
+    "--disallowedTools",
+    "Edit,Write,NotebookEdit",
+    "--",
   ]);
   expect(captured.args.at(-1)).toContain("Who calls this?");
 });

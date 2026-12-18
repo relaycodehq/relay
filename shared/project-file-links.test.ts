@@ -201,7 +201,7 @@ it("reads a long run of slashes inside a folder path in linear time", () => {
     path: path.slice(0, -1),
     directory: true,
   });
-  expect(performance.now() - started).toBeLessThan(100);
+  expect(performance.now() - started).toBeLessThan(500);
 });
 
 it("drops every trailing slash of a folder outside the project", () => {

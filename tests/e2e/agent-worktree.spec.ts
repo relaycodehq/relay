@@ -17,6 +17,7 @@ import { screenshot } from "../fixtures/screenshot";
 import {
   openInFileTree,
   openSurface,
+  openThreadCard,
   openThreadChanges,
 } from "../fixtures/navigation";
 import { fakeCli, pathWith } from "../fixtures/fake-cli";
@@ -135,9 +136,11 @@ test("explicitly selects a recovered worktree, persists the choice, and never sw
       .getByRole("button", { name: /Recovered worktree/ })
       .first()
       .click();
-    let footer = page.locator(
-      ".composer-branch-trigger.workspace-trigger.static",
-    );
+    const worktreeBranch = () =>
+      page.locator(
+        '.composer-branch-trigger[title="Switch this thread\'s branch"]',
+      );
+    let footer = worktreeBranch();
     await expect(page.locator(".agent-worktree-trigger")).toHaveText(
       "Current checkout",
     );
@@ -156,7 +159,7 @@ test("explicitly selects a recovered worktree, persists the choice, and never sw
     await app.close();
     app = await launch();
     page = await app.firstWindow();
-    footer = page.locator(".composer-branch-trigger.workspace-trigger.static");
+    footer = worktreeBranch();
     await expect(page.locator(".agent-worktree-trigger")).toHaveText(
       "local-urls",
     );
@@ -232,6 +235,7 @@ test("explicitly selects a recovered worktree, persists the choice, and never sw
       "Worktree change",
     );
     gitIn(worktree, "checkout", "-q", "--detach");
+    await openThreadCard(page);
     await expect(footer).toHaveText("Detached HEAD");
     await screenshot(page, {
       path: join(root, "agent-worktree-detached.png"),
@@ -239,9 +243,7 @@ test("explicitly selects a recovered worktree, persists the choice, and never sw
     gitIn(worktree, "checkout", "-q", "local-urls");
     await page.locator(".agent-worktree-trigger").click();
     await page.getByRole("menuitemradio", { name: /^newer/ }).click();
-    await expect(
-      page.locator(".composer-branch-trigger.workspace-trigger.static"),
-    ).toHaveText("newer");
+    await expect(worktreeBranch()).toHaveText("newer");
     // The sidebar went back to the files to open one; Changes shows them again.
     await openThreadChanges(page);
     await expect(changes).toContainText("newer.txt");
@@ -260,9 +262,7 @@ test("explicitly selects a recovered worktree, persists the choice, and never sw
     ).toContain("workspace changed");
     await page.locator(".agent-worktree-trigger").click();
     await page.getByRole("menuitemradio", { name: /^local-urls/ }).click();
-    await expect(
-      page.locator(".composer-branch-trigger.workspace-trigger.static"),
-    ).toHaveText("local-urls");
+    await expect(worktreeBranch()).toHaveText("local-urls");
     gitIn(repo, "worktree", "remove", worktree);
     const deleted = page.locator(".deleted-worktree");
     await expect(deleted).toHaveText("Worktree deleted");
@@ -280,9 +280,7 @@ test("explicitly selects a recovered worktree, persists the choice, and never sw
       path: join(root, "agent-worktree-deleted.png"),
     });
     await page.getByRole("button", { name: "Recreate worktree" }).click();
-    await expect(
-      page.locator(".composer-branch-trigger.workspace-trigger.static"),
-    ).toHaveText("local-urls");
+    await expect(worktreeBranch()).toHaveText("local-urls");
     expect(gitIn(worktree, "branch", "--show-current").trim()).toBe(
       "local-urls",
     );

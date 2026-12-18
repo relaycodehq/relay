@@ -24,6 +24,21 @@ test.beforeAll(async () => {
     globalName: "shots",
     platform: "browser",
     write: false,
+    plugins: [
+      {
+        name: "stub-vite-worker",
+        setup(build) {
+          build.onResolve({ filter: /\?worker$/ }, (args) => ({
+            path: args.path,
+            namespace: "vite-worker",
+          }));
+          build.onLoad({ filter: /.*/, namespace: "vite-worker" }, () => ({
+            contents: "export default class {}",
+            loader: "js",
+          }));
+        },
+      },
+    ],
   });
   source = bundle.outputFiles[0].text;
 });

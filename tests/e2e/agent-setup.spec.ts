@@ -37,7 +37,11 @@ test("the picker's Set up in Settings closes the picker and shows that agent", a
         filePaths: [repo],
       });
     }, repo);
-    await page.evaluate(() => window.relay.addProject());
+    await page.evaluate(async () => {
+      await window.relay.addProject();
+      // Tests skip the startup agent probe; trigger it so the picker knows Antigravity isn't downloaded.
+      await window.relay.checkAgentVersions();
+    });
     await page.reload();
 
     await page

@@ -89,13 +89,13 @@ test("restores per-project composer settings, answers native approvals, and impl
       .click();
     await expect(
       page.getByRole("combobox", { name: "Runtime mode", exact: true }),
-    ).toHaveText("Full access");
+    ).toHaveText("Auto-accept edits");
     await page
       .getByRole("combobox", { name: "Runtime mode", exact: true })
       .click();
-    await expect(page.getByRole("option")).toHaveCount(4);
+    await expect(page.getByRole("option")).toHaveCount(5);
     await screenshot(page, { path: "test-results/composer-runtime-menu.png" });
-    await page.getByRole("option", { name: /Auto-accept edits/ }).click();
+    await page.getByRole("option", { name: /Supervised/ }).click();
     // Build is implicit; planning is enabled through the composer command.
     await page.getByLabel("Message project").fill("/plan");
     await page.getByLabel("Message project").press("Enter");
@@ -111,9 +111,11 @@ test("restores per-project composer settings, answers native approvals, and impl
         exact: true,
       })
       .click();
+    // New threads inherit the last-used runtime mode and model picks globally,
+    // while Plan mode stays per project draft.
     await expect(
       page.getByRole("combobox", { name: "Runtime mode", exact: true }),
-    ).toHaveText("Full access");
+    ).toHaveText("Supervised");
     await expect(
       page.getByRole("button", { name: "Mode: Plan", exact: true }),
     ).toHaveCount(0);
@@ -123,7 +125,7 @@ test("restores per-project composer settings, answers native approvals, and impl
       .click();
     await expect(
       page.getByRole("combobox", { name: "Runtime mode", exact: true }),
-    ).toHaveText("Auto-accept edits");
+    ).toHaveText("Supervised");
     await expect(
       page.getByRole("button", { name: "Mode: Plan", exact: true }),
     ).toBeVisible();
@@ -138,7 +140,7 @@ test("restores per-project composer settings, answers native approvals, and impl
     page = await app.firstWindow();
     await expect(
       page.getByRole("combobox", { name: "Runtime mode", exact: true }),
-    ).toHaveText("Auto-accept edits");
+    ).toHaveText("Supervised");
     await expect(
       page.getByRole("button", { name: "Mode: Plan", exact: true }),
     ).toBeVisible();
@@ -252,7 +254,7 @@ test("restores per-project composer settings, answers native approvals, and impl
     ).toHaveCount(0);
     await expect(
       page.getByRole("combobox", { name: "Runtime mode", exact: true }),
-    ).toHaveText("Auto-accept edits");
+    ).toHaveText("Supervised");
   } finally {
     await app?.close();
     await fixture.close();

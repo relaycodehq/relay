@@ -95,7 +95,7 @@ test("effort and quick-switch presets step on their own keys", async () => {
 
     // Effort still steps on its own with presets set up.
     await page.keyboard.press(effortDown);
-    await expect(claudeEffort).toHaveText("Extra high");
+    await expect(claudeEffort).toHaveText("Extra high", { useInnerText: true });
     await expect(model).toHaveText(/Claude default/);
   } finally {
     await app?.close();

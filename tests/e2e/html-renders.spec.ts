@@ -346,6 +346,9 @@ test("a page expands in place and is copied or saved as the user left it", async
       );
       return ratio;
     };
+    // Display P3 color conversion can nudge pure sRGB red by a few channel steps.
+    const isRed = (rgb?: number[]) =>
+      !!rgb && rgb[0]! >= 245 && rgb[1]! <= 10 && rgb[2]! <= 10;
     for (const scale of [1, 1.25]) {
       const ratio = await setScale(scale);
       await render
@@ -355,11 +358,11 @@ test("a page expands in place and is copied or saved as the user left it", async
       await render.getByRole("button", { name: "Copy or save" }).click();
       await page.getByRole("menuitem", { name: "Copy image" }).click();
       await expect
-        .poll(async () => (await clipboardImage(app!))?.rgb)
-        .toEqual([255, 0, 0]);
+        .poll(async () => isRed((await clipboardImage(app!))?.rgb))
+        .toBe(true);
       const live = (await clipboardImage(app))!;
-      expect(live.bottom).toEqual([255, 0, 0]);
-      expect(live.corners).toEqual(Array(4).fill([255, 0, 0]));
+      expect(isRed(live.bottom)).toBe(true);
+      expect(live.corners.every(isRed)).toBe(true);
       const box = await render
         .locator("iframe")
         .evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);

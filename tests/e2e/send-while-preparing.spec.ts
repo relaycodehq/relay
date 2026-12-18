@@ -127,7 +127,7 @@ test("sends a message whose screenshot was still being prepared when Enter was p
     await pasteHeavyShot(page);
     // The screenshot's placeholder: it is being prepared as Enter goes.
     await expect(
-      page.getByRole("status", { name: "Preparing screenshot" }),
+      page.getByRole("status", { name: "Preparing attachment" }),
     ).toBeVisible();
     await page.keyboard.press("Enter");
     await page.evaluate(() =>

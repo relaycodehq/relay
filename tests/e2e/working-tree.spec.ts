@@ -136,7 +136,7 @@ test("reviews local diffs, stages, commits and pushes only on explicit click", a
   await expect(view.getByRole("status")).toContainText("Committed locally");
   expect(git(repos[0], "status", "--porcelain")).toContain("?? new-file.ts");
   expect(git(repos[0], "rev-list", "--count", "@{upstream}..HEAD")).toBe("1");
-  await view.getByRole("button", { name: "Push…", exact: true }).click();
+  await view.getByRole("button", { name: "Push 1…", exact: true }).click();
   const modal = page.getByRole("dialog");
   await expect(modal).toContainText("Fix from the review");
   await modal

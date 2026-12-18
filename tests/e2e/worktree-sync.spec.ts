@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import type { ProjectChat } from "../../shared/projects";
 import { workspaceId } from "../../shared/workspaces";
 import { fakeCli, pathWith } from "../fixtures/fake-cli";
+import { openThreadCard } from "../fixtures/navigation";
 
 test("the worktree's composer and header share push counts and sync its branch, leaving the checkout alone", async () => {
   const root = await realpath(
@@ -120,32 +121,27 @@ test("the worktree's composer and header share push counts and sync its branch, 
     const header = page.getByRole("group", { name: "Git actions" });
     const where = workspaceId(projectId, chat.id);
     // Nothing was done in this worktree: its two unpublished commits are inherited.
-    await expect(sync).toHaveAccessibleName(
-      `Push 2 commits to origin/${branch}`,
-    );
+    // Pushing lives in the header's Git actions; pull/rebase stay in the Running card.
     await expect(header.locator(".git-actions-ahead")).toHaveText("2");
     await page.screenshot({
       path: join(tmpdir(), "relay-worktree-sync-ahead.png"),
     });
-    await sync.click();
-    await expect(sync).toHaveCount(0);
+    await header.getByRole("button", { name: /^Push\b/ }).click();
     await expect(header.locator(".git-actions-ahead")).toHaveCount(0);
     expect(git(remote, "rev-parse", `refs/heads/${branch}`)).toBe(start);
     expect(git(worktree, "rev-parse", "--abbrev-ref", "@{upstream}")).toBe(
       `origin/${branch}`,
     );
 
-    // Pushing from the header updates the composer too.
+    // Pushing from the header menu updates the header count too.
     git(worktree, "commit", "--allow-empty", "-qm", "Worktree only");
-    await expect(sync).toHaveAccessibleName(
-      `Push 1 commit to origin/${branch}`,
-    );
+    await expect(header.locator(".git-actions-ahead")).toHaveText("1");
     await header.getByRole("button", { name: "More Git actions" }).click();
     await page.getByRole("menuitem", { name: "Push", exact: true }).click();
-    await expect(sync).toHaveCount(0);
-    expect(git(remote, "rev-parse", `refs/heads/${branch}`)).toBe(
-      git(worktree, "rev-parse", "HEAD"),
-    );
+    await expect
+      .poll(() => git(remote, "rev-parse", `refs/heads/${branch}`))
+      .toBe(git(worktree, "rev-parse", "HEAD"));
+    await expect(header.locator(".git-actions-ahead")).toHaveCount(0);
 
     // Incoming commits also belong to this worktree, never the main checkout.
     git(
@@ -166,6 +162,7 @@ test("the worktree's composer and header share push counts and sync its branch, 
       await window.relay.projectGitAction(where, { kind: "fetch" });
     }, where);
     await page.reload();
+    await openThreadCard(page);
     await expect(sync).toHaveAccessibleName(
       `Pull 1 commit from origin/${branch}`,
     );

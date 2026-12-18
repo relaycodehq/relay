@@ -1601,10 +1601,13 @@ if (args.includes("--permission-prompt-tool")) {
           letGo();
         }
       }
-    } else
+    } else if (m.id != null)
       send({
         id: m.id,
-        error: { message: "Unexpected fixture method: " + m.method },
+        error: {
+          code: -32601,
+          message: "Unexpected fixture method: " + m.method,
+        },
       });
   });
 }

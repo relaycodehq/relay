@@ -109,7 +109,7 @@ test("an agent opens its thread's preview, pictures it unseen and reads its erro
     await page.reload();
     await expect(
       page.getByRole("combobox", { name: "Runtime mode", exact: true }),
-    ).toHaveText("Full access");
+    ).toHaveText("Auto-accept edits");
 
     // Nothing to picture before the preview has a page.
     expect(await callTool(page, "screenshot", {})).toMatch(
@@ -184,15 +184,15 @@ test("an agent opens its thread's preview, pictures it unseen and reads its erro
       `http://localhost:${port}/broken`,
     );
 
-    // Picking: a click on the page hands the element to the composer.
+    // Annotating: clicking an element opens the comment box and attaches
+    // the saved comment + screenshot to the composer.
     const pick = panel.getByRole("button", {
-      name: "Pick an element to ask about",
+      name: "Comment on this page",
     });
     await expect(pick).toBeEnabled();
     await pick.click();
-    await expect(
-      panel.getByRole("button", { name: "Stop picking (Esc)" }),
-    ).toBeVisible();
+    const stop = panel.getByRole("button", { name: "Stop annotating (Esc)" });
+    await expect(stop).toBeVisible();
     await app.evaluate(async ({ webContents }, port) => {
       const wc = webContents
         .getAllWebContents()
@@ -213,19 +213,39 @@ test("an agent opens its thread's preview, pictures it unseen and reads its erro
         clickCount: 1,
       });
     }, port);
-    const composer = page.getByLabel("Message project");
-    await expect(composer).toContainText(
-      `This element in the preview at http://localhost:${port}/broken:`,
+    await expect
+      .poll(() =>
+        app!.evaluate(
+          ({ webContents }, port) =>
+            webContents
+              .getAllWebContents()
+              .find((wc) => wc.getURL().includes(`:${port}/`))!
+              .executeJavaScriptInIsolatedWorld(1007, [
+                {
+                  code: `(() => { const root = globalThis.__relayElementPicker?.shadow; return root?.querySelector('.editor')?.hidden ?? true; })()`,
+                },
+              ]),
+          port,
+        ),
+      )
+      .toBe(false);
+    await app.evaluate(async ({ webContents }, port) => {
+      const wc = webContents
+        .getAllWebContents()
+        .find((wc) => wc.getURL().includes(`:${port}/`))!;
+      await wc.insertText("Make Save stand out");
+      wc.sendInputEvent({ type: "keyDown", keyCode: "Enter" });
+      wc.sendInputEvent({ type: "char", keyCode: "\r" });
+      wc.sendInputEvent({ type: "keyUp", keyCode: "Enter" });
+    }, port);
+    await expect(page.locator(".browser-annotation-chip")).toContainText(
+      "Make Save stand out",
     );
-    await expect(composer).toContainText(
-      '<button id="save" class="primary" type="button">',
+    await expect(page.locator(".browser-annotation-copy small")).toContainText(
+      "Save changes",
     );
-    await expect(composer).toContainText("Selector: `#save`");
-    await expect(composer).toContainText('Its text: "Save changes"');
-    await expect(composer.locator(".prompt-pill.image")).toHaveCount(1);
-    await expect(
-      panel.getByRole("button", { name: "Pick an element to ask about" }),
-    ).toBeVisible();
+    await stop.click();
+    await expect(pick).toBeVisible();
   } finally {
     await app?.close();
     await rm(root, { recursive: true, force: true });

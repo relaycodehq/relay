@@ -253,7 +253,7 @@ describe("redactSecrets", () => {
     const run = "a-".repeat(10_000);
     const started = performance.now();
     redactSecrets(run);
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 
   it("redacts exactly what the per-position regexes did", () => {

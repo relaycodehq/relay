@@ -128,11 +128,13 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
     });
     await page.getByRole("option", { name: /^Claude Code/ }).click();
     await expect(
-      page.locator(".agent-tool-item").filter({ hasText: "claude-docs" }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Skills 1", exact: true }).click();
-    await expect(
       page.getByText("claude-review", { exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "MCP servers 2", exact: true })
+      .click();
+    await expect(
+      page.locator(".agent-tool-item").filter({ hasText: "claude-docs" }),
     ).toBeVisible();
     const methods = (await readFile(log, "utf8")).split("\n");
     expect(methods).not.toContain("thread/start");
@@ -181,8 +183,14 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
     await page.getByRole("button", { name: "Open settings", exact: true }).click();
     await page.getByRole("button", { name: "Agents", exact: true }).click();
     await page.getByRole("option", { name: /^Codex CLI/ }).click();
-    await expect(page.getByText("Personal configuration on this computer")).toBeVisible();
-    await expect(page.getByText(/folder is gone/)).toHaveCount(0);
+    const settings = page.getByRole("region", {
+      name: "Settings",
+      exact: true,
+    });
+    await expect(
+      settings.getByText("Personal configuration on this computer"),
+    ).toBeVisible();
+    await expect(settings.getByText(/folder is gone/)).toHaveCount(0);
     await page.getByRole("combobox", { name: "Tools project" }).click();
     await expect(page.getByRole("option", { name: /Deleted Project/ })).toContainText(
       "Folder is gone",

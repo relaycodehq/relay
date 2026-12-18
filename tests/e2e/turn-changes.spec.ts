@@ -169,12 +169,16 @@ test("shows what an agent turn changed and opens its files with the turn's chang
     await card.getByRole("button", { name: /guard\.ts/ }).click();
     await expect(editor.locator(".editor-bar-baseline")).toHaveText("Changes since before turn");
     const answer = page.locator(".project-message.assistant").first();
-    await answer.locator('.chat-file-link[title="src/guard.ts"]').click();
+    await answer
+      .locator('.chat-file-link[data-relay-file="src/guard.ts"]')
+      .click();
     await expect(editor.locator(".editor-bar")).toContainText("guard.ts");
     await expect(editor.locator(".editor-bar-baseline")).toHaveCount(0);
     await expect(editor.locator(".cm-changedLine").first()).toBeVisible();
     // A file without local changes opens straight in the editor.
-    await answer.locator('.chat-file-link[title="src/cache.ts:1"]').click();
+    await answer
+      .locator('.chat-file-link[data-relay-file="src/cache.ts:1"]')
+      .click();
     await expect(
       page.locator(".project-inline-editor").getByRole("textbox", {
         name: "src/cache.ts",

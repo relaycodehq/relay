@@ -52,6 +52,21 @@ test("the Changes pane groups files by folder, per project", async () => {
     await adding
       .getByRole("button", { name: "Choose in Finder…", exact: true })
       .click();
+    // Create and open a thread so the Running card's Changes row is present.
+    await expect
+      .poll(() => page.evaluate(async () => (await window.relay.projects()).length))
+      .toBe(1);
+    await page.evaluate(async () => {
+      const [project] = await window.relay.projects();
+      const chat = await window.relay.createProjectChat(project!.id, {
+        kind: "project",
+      });
+      window.dispatchEvent(
+        new CustomEvent("relay:open-thread", {
+          detail: { projectId: project!.id, chatId: chat.id },
+        }),
+      );
+    });
     await openThreadChanges(page);
     const changes = page.getByRole("region", { name: "Local changes" });
     const folders = () => changes.locator(".working-folder").allTextContents();

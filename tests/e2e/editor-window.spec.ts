@@ -171,7 +171,9 @@ test("the editor pops out with its unsaved text, saves there, comes back, and re
     await expect(own.locator(".editor-tab.unsaved")).toHaveCount(0);
 
     // A file named in the chat opens in that window, which comes forward.
-    await page.locator('.chat-file-link[title="src/other.ts"]').click();
+    await page
+      .locator('.chat-file-link[data-relay-file="src/other.ts"]')
+      .click();
     await expect(own.locator(".editor-tab.active")).toContainText("other.ts");
     await expect(own.locator(".window-flash")).toHaveCount(1);
     await expect(note).toBeVisible();

@@ -84,7 +84,9 @@ test("an expired Claude login offers its sign-in command in the thread's termina
     await page.keyboard.press("Enter");
     const before = await typed();
     await signIn.click();
-    await expect(page.getByText("The terminal is busy.")).toBeVisible();
+    await expect(
+      page.getByText(/Couldn't type the sign-in into the terminal/),
+    ).toBeVisible();
     expect(await typed()).toBe(before);
   } finally {
     await app.close();

@@ -386,7 +386,7 @@ test("Codex handoff validates the checkout and safely carries the comment", asyn
   git(["commit", "--quiet", "-m", "Initial commit"]);
   git(["remote", "add", "origin", fixture.serverUrl + "/Web/web-store.git"]);
   const head = git(["rev-parse", "HEAD"]);
-  const binDir = await mkdtemp(join(tmpdir(), "relay-test-bin-"));
+  const binDir = await mkdtemp(join(dataDir, "relay-test-bin-"));
   await writeFile(join(binDir, "codex"), "#!/bin/sh\nexit 0\n");
   await chmod(join(binDir, "codex"), 0o700);
   const capturePath = join(binDir, "terminal-args.txt");
@@ -499,7 +499,10 @@ test("the app's sidebar and the file list hide independently, keep the review an
   await page.getByRole("button", { name: /^Hide sidebar/ }).click();
   await expect(sidebar).toHaveClass(/overlay/);
   await expect(files).toBeVisible();
-  expect((await files.boundingBox())!.x).toBe(0);
+  const barWidth = (await page
+    .getByRole("navigation", { name: "Activity bar" })
+    .boundingBox())!.width;
+  expect((await files.boundingBox())!.x).toBe(barWidth);
   expect((await files.boundingBox())!.width).toBe(filesWidth);
   await screenshot(page, { path: join(screenshots, "06-files-only.png") });
 

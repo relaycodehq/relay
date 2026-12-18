@@ -111,10 +111,10 @@ test("dragging an icon reorders the bar and keeps the order", async () => {
           join(data, "config", "settings.json"),
           "utf8",
         );
-        return JSON.parse(file).activityBar?.order?.slice(0, 3);
+        return JSON.parse(file).activityBar?.order?.slice(0, 4);
       })
-      // Threads keeps its place for the left edge, where it shows.
-      .toEqual(["threads", "usage", "search"]);
+      // Threads and Computers keep their place for the left edge, where they show.
+      .toEqual(["threads", "computers", "usage", "search"]);
     if (shots) await page.screenshot({ path: join(shots, "dragged.png") });
   } finally {
     await app.close();

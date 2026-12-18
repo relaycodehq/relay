@@ -69,7 +69,9 @@ test("a chat file link with a line opens the changed file at that line, its chan
     await page
       .getByRole("button", { name: "Send message", exact: true })
       .click();
-    await page.locator('.chat-file-link[title="src/long.ts:250"]').click();
+    await page
+      .locator('.chat-file-link[data-relay-file="src/long.ts:250"]')
+      .click();
     const editor = page.locator(".project-inline-editor");
     await expect(editor.locator(".editor-bar")).toContainText("long.ts");
     const caretLine = editor.locator(".cm-activeLine");
@@ -176,7 +178,7 @@ test("a chat file link in a PR thread selects the file in the review", async () 
       .getByRole("button", { name: "Send message", exact: true })
       .click();
     const link = (path: string) =>
-      page.locator(`.chat-file-link[title="${path}"]`);
+      page.locator(`.chat-file-link[data-relay-file="${path}"]`);
     const selected = (path: string) =>
       page.locator(`.file-row.active[title="${path}"]`);
     // The review loads the file list's second page to find this one.

@@ -62,6 +62,14 @@ test("an answer shows its embedded images and lets failed images be retried", as
 
     const answer = page.locator(".project-message.assistant");
     await expect(answer).toContainText("done.");
+    await expect(
+      page.getByRole("button", { name: "Stop answer", exact: true }),
+    ).toHaveCount(0);
+    // Let the end-of-turn activity fold settle before measuring image layout.
+    await expect(answer.locator(".agent-activity")).not.toHaveAttribute(
+      "open",
+      "",
+    );
     const image = answer.getByRole("img", { name: "the welcome screen" });
     await expect(image).toBeVisible();
     expect(
@@ -93,7 +101,10 @@ test("an answer shows its embedded images and lets failed images be retried", as
     const layout = (element: HTMLElement) => ({
       width: element.clientWidth,
       height: element.clientHeight,
-      top: element.offsetTop,
+      top: Math.round(
+        element.getBoundingClientRect().top -
+          element.closest(".project-message")!.getBoundingClientRect().top,
+      ),
     });
     const before = await frame.evaluate(layout);
     // A real decoder failure keeps the image's dimensions and can be retried
@@ -290,8 +301,9 @@ test("inspected images start folded and remember the thread's choice after reope
 
     await gallery.press("Enter");
     await expect(gallery).toHaveAttribute("aria-expanded", "true");
-    await expect(detail).toHaveAttribute("aria-expanded", "true");
-    await expect(page.locator(".message-image img")).toHaveCount(4);
+    // Each answer remembers its own strip instead of expanding the whole thread.
+    await expect(detail).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator(".message-image img")).toHaveCount(3);
     await expect(page.locator(".message-image img").first()).toHaveJSProperty(
       "naturalWidth",
       600,
@@ -313,9 +325,11 @@ test("inspected images start folded and remember the thread's choice after reope
     await expect(gallery).toHaveAttribute("aria-expanded", "false");
     await openThread("Screenshots");
     await expect(gallery).toHaveAttribute("aria-expanded", "true");
+    await expect(detail).toHaveAttribute("aria-expanded", "false");
     await page.reload();
     await expect(gallery).toHaveAttribute("aria-expanded", "true");
-    await detail.click();
+    await expect(detail).toHaveAttribute("aria-expanded", "false");
+    await gallery.click();
     await expect(gallery).toHaveAttribute("aria-expanded", "false");
     await page.reload();
     await expect(gallery).toHaveAttribute("aria-expanded", "false");

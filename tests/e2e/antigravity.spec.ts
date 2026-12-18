@@ -349,8 +349,10 @@ test("Antigravity asks fixed questions in full access, compacts, plans, and offe
     await page
       .getByRole("button", { name: "Choose model and provider" })
       .click();
-    const tabs = page.getByRole("radiogroup", { name: "Antigravity account" });
-    await tabs.getByRole("radio", { name: /Work Google/ }).click();
+    const account = page.getByRole("combobox", {
+      name: "Antigravity account",
+    });
+    await account.selectOption({ label: "Work Google" });
     await page.keyboard.press("Escape");
     const accounts = await page.evaluate(() => window.relay.agentAccounts());
     const work = accounts.accounts.find(
