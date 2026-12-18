@@ -23,7 +23,6 @@ import {
   keepProjectInPicker,
   openInFileTree,
   openSurface,
-  openThreadChanges,
   panelToggle,
 } from "../fixtures/navigation";
 
@@ -126,6 +125,10 @@ test("matches a project remote, reviews its PR and sends pinned lines into its r
       .getByRole("button", { name: "Close useReview.ts", exact: true })
       .click();
     await panelToggle(page).click();
+    // Review stepped aside for the edit.
+    await page
+      .getByRole("button", { name: "Review changes →", exact: true })
+      .click();
     // Under 800px the review shows an inline diff instead of side by side.
     await page
       .locator(
@@ -254,7 +257,11 @@ test("opens a local project without sign-in, edits safely, streams an agent conv
     await page
       .getByRole("button", { name: "Add project folder", exact: true })
       .click();
-    await page.getByRole("option", { name: "Choose in Finder…" }).click();
+    await page
+      .getByRole("dialog", { name: "Add a project", exact: true })
+      .getByRole("button", { name: "Open a folder", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Choose in Finder…" }).click();
     await expect(page.locator(".pane-header")).toHaveCount(0);
     await expect(
       page.getByRole("heading", { name: /What should we work on/ }),
@@ -273,7 +280,12 @@ test("opens a local project without sign-in, edits safely, streams an agent conv
       path: "test-results/screenshots/45-thread-start-light.png",
       animations: "disabled",
     });
-    await openThreadChanges(page);
+    // A new thread has no card yet; its folder's changes are in Files.
+    await openSurface(page, "Files");
+    await page
+      .getByRole("tablist", { name: "Sidebar" })
+      .getByRole("tab", { name: /^Changes/ })
+      .click();
     await expect(
       page.getByRole("button", { name: /example.ts/ }).first(),
     ).toBeVisible();
@@ -284,7 +296,6 @@ test("opens a local project without sign-in, edits safely, streams an agent conv
     await expect(
       page.getByText("export const answer = 43;", { exact: false }),
     ).toBeVisible();
-    await openSurface(page, "Files");
     await openInFileTree(page, "example.ts");
     const surface = page
       .locator('.project-inline-editor [contenteditable="true"]')
@@ -588,7 +599,7 @@ test("opens a local project without sign-in, edits safely, streams an agent conv
       "inspect the cache guard",
     );
     await expect(
-      page.getByText("git diff --stat", { exact: true }),
+      page.locator(".agent-trace").getByText("Checked git diff"),
     ).toBeVisible();
     // The main composer on Claude; the side conversation still opens on the
     // agent that wrote its message, with that agent's last model.
