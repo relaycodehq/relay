@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { fixtureServer, oldCode, newCode } from "../fixtures/gitea";
-import { openInFileTree } from "../fixtures/navigation";
+import { openInFileTree, openSurface } from "../fixtures/navigation";
 
 const modifier = process.platform === "darwin" ? "Meta" : "Control";
 
@@ -70,7 +70,7 @@ test("the review's plain-key shortcuts stay out of the code editor", async () =>
     await expect(active).toHaveAttribute("title", first!);
 
     // Typed in the code editor, which types inside a shadow root, they're text.
-    await panes.getByRole("button", { name: /^Files\b/ }).click();
+    await openSurface(page, "Files");
     await openInFileTree(page, path);
     const editor = page
       .locator(".project-inline-editor")
