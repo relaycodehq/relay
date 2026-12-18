@@ -1,5 +1,5 @@
 import { rm } from "node:fs/promises";
-import type { ProjectChat } from "../../shared/projects";
+import type { ChatSummary, ProjectChat } from "../../shared/projects";
 import { reviewerTitle } from "../../shared/deep-review";
 import type { Store } from "../app/store";
 
@@ -66,4 +66,28 @@ export async function adoptReviewers(
       console.warn("Could not list an older reviewer under its review:", e);
     }
   }
+}
+
+type ImportedTimes = Pick<ChatSummary, "updated" | "seenAt" | "settledAt">;
+
+const importedTimes = ["updated", "seenAt", "settledAt"] as const;
+
+/**
+ * Older imports copied a session file's modification time, which can hold
+ * fractions of a millisecond. Marking a thread read and undoing a snooze only
+ * take whole ones.
+ */
+export function dropTimeFractions(thread: ImportedTimes) {
+  for (const key of importedTimes) {
+    const time = thread[key];
+    if (time !== undefined) thread[key] = Math.trunc(time);
+  }
+}
+
+/** Only the list is rewritten: a thread's own file drops its fractions as it's read. */
+export async function dropListedTimeFractions(store: Store) {
+  const hasFraction = (c: ImportedTimes) =>
+    importedTimes.some((key) => !Number.isInteger(c[key] ?? 0));
+  if (!store.get().chats?.some(hasFraction)) return;
+  await store.update((s) => s.chats?.forEach(dropTimeFractions));
 }

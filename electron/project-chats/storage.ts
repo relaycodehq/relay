@@ -8,7 +8,12 @@ import type {
   ProjectChat,
   ProjectChatSend,
 } from "../../shared/projects";
-import { adoptReviewers, dropThinkers } from "./migrations";
+import {
+  adoptReviewers,
+  dropListedTimeFractions,
+  dropThinkers,
+  dropTimeFractions,
+} from "./migrations";
 import { keyedQueue } from "../util/keyed-queue";
 import type { Store } from "../app/store";
 import { RenderFiles } from "../html-renders";
@@ -165,6 +170,7 @@ export class ChatStorage {
     }
     const chat = withLiveTurn(saved, rev, live);
     migrateReviewRounds(chat);
+    dropTimeFractions(chat);
     return {
       chat,
       base: rev ? savedBase(saved, rev, text.length) : undefined,
@@ -357,6 +363,7 @@ export class ChatStorage {
       (id) => this.forget(id),
       (id, live) => this.file(id, live),
     );
+    await dropListedTimeFractions(this.store);
     await adoptReviewers(
       this.store,
       (id) => this.peek(id),

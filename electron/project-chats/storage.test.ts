@@ -373,6 +373,29 @@ it("removes the hidden threads Ultraplan's thinkers left behind, and keeps the t
   });
 });
 
+it("drops the fractions older imports left in a thread's times, in the list and the thread", async () => {
+  const at = 1_700_000_000_000;
+  const mtime = at + 0.75;
+  const old = {
+    ...thread(),
+    updated: mtime,
+    seenAt: mtime,
+    settledAt: mtime,
+  };
+  await storage.add(old);
+  await store.flush();
+  // Long before the store was saved, so launch doesn't read the thread's file.
+  await utimes(join(root, "chats", old.id + ".json"), 1, 1);
+
+  await open();
+  expect(listed(old).updated).toBe(mtime);
+  await storage.reconcile(store.savedAtLoad);
+
+  const whole = { updated: at, seenAt: at, settledAt: at };
+  expect(listed(old)).toMatchObject(whole);
+  expect(await storage.load(old.id)).toMatchObject(whole);
+});
+
 it("derives open questions from messages, clearing the flag after answers or dismissals", () => {
   const chat = thread();
   const group = { id: "ask", questions: [{ id: "q", question: "Which?" }] };

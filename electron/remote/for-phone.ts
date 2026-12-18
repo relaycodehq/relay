@@ -93,8 +93,9 @@ export function forPhoneRun(run: SubagentDetail): SubagentDetail {
 }
 
 /**
- * Older imports copied fractional file times into updated, settledAt and
- * seenAt. Android reads each as a Long and rejects the whole list on a fraction.
+ * A thread's entry in the phone's lists. Both phone apps read its times as
+ * whole numbers, and a fraction in one fails the whole list. Older imports had
+ * them, and a thread on another computer with an older Relay still can.
  */
 export function summaryForPhone(c: ChatSummary): RemoteChatSummary {
   return {
