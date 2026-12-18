@@ -33,6 +33,10 @@ test("a project's PR opens on its thread with the Review, and the page keeps the
     await writeFile(join(repo, path), newCode);
     git("commit", "-qam", "Head");
     fixture.setHead(git("rev-parse", "HEAD"));
+    // On a branch, the shell lists the repository's PRs too, to find the
+    // branch's own, with the same request the board makes. Off one it doesn't,
+    // so the requests counted below are only the picker's and the board's.
+    git("checkout", "-q", "--detach");
     const env = relayEnv();
     app = await electron.launch({
       env: {
@@ -77,8 +81,7 @@ test("a project's PR opens on its thread with the Review, and the page keeps the
           request.path.endsWith("/repos/Web/web-store/pulls") &&
           request.method === "GET",
       ).length;
-    // The shell also checks which PRs belong to this branch using the same
-    // endpoint. The board and repository must add no request after the picker.
+    // The board and repository must add no request after the picker.
     const loadedListRequests = listRequests();
     expect(loadedListRequests).toBeGreaterThan(0);
 
