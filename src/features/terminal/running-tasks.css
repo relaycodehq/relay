@@ -408,8 +408,8 @@ button.running-task-title:hover > svg {
   font-family: var(--font-mono);
   font-size: 12.5px;
 }
-/* What to push is the header's to say, not the card's. */
-.running-where-rows .composer-branch-sync {
+/* What to push is the header's to say, not the card's; pull and rebase stay reachable. */
+.running-where-rows .composer-branch-sync[data-state="push"] {
   display: none;
 }
 /* What the thread changed, under the computer. */
