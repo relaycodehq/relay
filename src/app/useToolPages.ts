@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import { pickSchedule } from "../features/schedules/useSchedulePick";
-import type { NavigationLock } from "../lib/navigation-lock";
 import { onOpenSchedule } from "../lib/open-schedule";
 import type { ShellNavigation, Surface } from "./useShellNavigation";
 
@@ -13,11 +12,10 @@ const isToolPage = (surface: Surface): surface is ToolPage =>
  * Usage and Schedules: each opens in place of a project and
  * closes back to the page it was opened from.
  */
-export function useToolPages(nav: ShellNavigation, lock: NavigationLock) {
+export function useToolPages(nav: ShellNavigation) {
   const pageFrom = useRef<Surface>("project");
   /** Opens a tool page, or closes it when it's open already, unless `keepOpen`. */
   function togglePage(page: ToolPage, keepOpen = false) {
-    if (lock.blocked()) return;
     if (nav.surface === page) {
       if (!keepOpen) nav.setSurface(pageFrom.current);
       return;

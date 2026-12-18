@@ -11,7 +11,6 @@ import {
   resetDraftScope,
   writeDraft,
 } from "../features/composer/drafts";
-import type { NavigationLock } from "../lib/navigation-lock";
 import { SCRATCH_CHATS } from "../lib/chat-events";
 import { threadDraftKey, threadStorage } from "../lib/thread-storage";
 import {
@@ -39,7 +38,6 @@ export function useNewThreads(
     | "navigate"
   >,
   projects: UseQueryResult<Project[]>,
-  lock: NavigationLock,
   /** Focuses the open thread's composer. */
   focus: () => void,
   onError: (error: unknown) => void,
@@ -54,7 +52,6 @@ export function useNewThreads(
   /** The paired computer the palette opens on, when asked for one. */
   const [addingOn, setAddingOn] = useState<string>();
   function addProject(page: AddProjectPage = "root", computerId?: string) {
-    if (lock.blocked()) return;
     setPicking(false);
     setAddingOn(computerId);
     setAdding(page);
@@ -75,13 +72,11 @@ export function useNewThreads(
    * only one: the picker is also where Scratchpad and adding a project are.
    */
   function pick() {
-    if (lock.blocked()) return;
     // Pressed before the list loads, the picker fills in once it has.
     setPicking(true);
   }
   /** ⌘⇧N: a chat about anything, in a folder of its own. */
   async function scratch() {
-    if (lock.blocked()) return;
     try {
       const p = await api.createScratch();
       await projects.refetch();
@@ -95,7 +90,6 @@ export function useNewThreads(
    * agent and model picked, left for the user to read and send.
    */
   async function scratchDraft(prepare: () => Promise<PreparedDraft>) {
-    if (lock.blocked()) return;
     try {
       const draft = await prepare();
       const p = await api.createScratch();
@@ -123,7 +117,6 @@ export function useNewThreads(
   }
   /** A Scratchpad thread whose agent imports `app`'s history, its request started for the user to finish. */
   async function importThread(app: ImportApp) {
-    if (lock.blocked()) return;
     try {
       const { project: p, chat } = await api.startImportThread(app);
       setAdding(false);
@@ -151,7 +144,7 @@ export function useNewThreads(
    * threads start with, or left as a draft to change first.
    */
   async function start(text: string, send: boolean) {
-    if (!project || lock.blocked()) return;
+    if (!project) return;
     const from = spotNow();
     const id = freshNewThread(project.id);
     resetDraftScope(id);

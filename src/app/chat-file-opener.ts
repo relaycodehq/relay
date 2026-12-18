@@ -19,7 +19,7 @@ interface Opening {
   id: string;
   qc: QueryClient;
   elsewhere: ChatElsewhere;
-  openInEditor: (target: FilesRequest) => boolean;
+  openInEditor: (target: FilesRequest) => void;
   onError: (error: unknown) => void;
   isCurrent: () => boolean;
 }
@@ -50,7 +50,7 @@ export function chatFileOpener({
   /** The thread is a PR's, whose changes are its Review. */
   inReview: boolean;
   qc: QueryClient;
-  openInEditor: (target: FilesRequest) => boolean;
+  openInEditor: (target: FilesRequest) => void;
   revealInReview: (target: ProjectFileLink) => void;
   startRequest: () => () => boolean;
   onError: (error: unknown) => void;

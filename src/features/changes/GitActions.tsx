@@ -40,7 +40,6 @@ export function GitActions({
   project,
   where,
   connected,
-  locked,
   ref,
   onConnect,
   onReview,
@@ -51,8 +50,6 @@ export function GitActions({
   /** Workspace id: the checkout, or the thread's worktree and its branch. */
   where: string;
   connected: boolean;
-  /** Why every action waits for now, such as a file with unsaved edits. */
-  locked?: string;
   ref?: Ref<GitActionsHandle>;
   onConnect: () => void;
   onReview: (ref: PullRef) => void;
@@ -62,7 +59,6 @@ export function GitActions({
   const poll = usePoll();
   const qc = useQueryClient();
   const key = workingTreeKey(where);
-  const disabled = !!locked;
   // Refreshed by the shell's working-tree poll.
   const tree = useQuery({
     queryKey: key,
@@ -159,7 +155,7 @@ export function GitActions({
     }
   }
   function run(action: Action) {
-    if (disabled || !enabled[action]) return;
+    if (!enabled[action]) return;
     if (action === "pr") openPr();
     else if (action === "push") void push();
     else if (action === "merge") setMerging(true);
@@ -171,10 +167,9 @@ export function GitActions({
   }
   useImperativeHandle(ref, () => ({
     openPr() {
-      if (!disabled && hasPr) openPr();
+      if (hasPr) openPr();
     },
     async commit(paths, chatId) {
-      if (locked) return onError(new Error(locked));
       try {
         // The poll can be 3s behind a turn that just ended.
         const fresh = await qc.query({
@@ -214,7 +209,6 @@ export function GitActions({
             : "Open or create a pull request for the current branch";
   /** Why `action` can't run now, for its tooltip. */
   const blocked = (action: Action) => {
-    if (locked) return locked;
     if (enabled[action] || action === "pr" || (action === "push" && pushing))
       return undefined;
     if (action === "merge") return "Nothing to merge yet.";
@@ -248,7 +242,7 @@ export function GitActions({
           <button
             className="git-actions-main"
             onClick={() => run(primary)}
-            disabled={disabled || !enabled[primary]}
+            disabled={!enabled[primary]}
             title={blocked(primary) ?? hint}
           >
             {icons[primary]}
@@ -262,8 +256,7 @@ export function GitActions({
           <Menu.Trigger
             className={`git-actions-more ${idle ? "idle" : ""}`}
             aria-label={idle ? "Git actions" : "More Git actions"}
-            title={locked ?? (idle ? "Git actions" : undefined)}
-            disabled={disabled}
+            title={idle ? "Git actions" : undefined}
           >
             {idle && <GitBranch size={14} />}
             <ChevronDown size={idle ? 11 : 13} />

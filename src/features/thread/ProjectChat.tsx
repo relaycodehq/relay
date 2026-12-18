@@ -25,7 +25,6 @@ import { composeInto } from "../../../shared/html-render";
 import { api } from "../../lib/api";
 import { useRecordChatPane } from "../../lib/chat-width";
 import { readDraft, writeDraft } from "../composer/drafts";
-import { useNavigationLock } from "../../lib/navigation-lock";
 import { threadDraftKey, threadStorage } from "../../lib/thread-storage";
 import type { TurnDiffTarget } from "../changes/turn-diff";
 import { useAgentSwitch } from "./useAgentSwitch";
@@ -156,18 +155,13 @@ export function ProjectChat({
 }) {
   const id = chat?.id ?? draftId,
     scope = chat?.scope ?? draftScope;
-  // Checking out another branch would change the file under an unsaved edit.
-  const { locked: checkoutDisabled } = useNavigationLock();
   // Refreshed by the shell's working-tree poll.
   const checkout = useQuery({
     queryKey: workingTreeKey(project.id),
     queryFn: () => api.projectWorkingTree(project.id),
     enabled: !project.plain,
   });
-  const projectCheckout = useSteady({
-    branch: checkout.data?.branch,
-    locked: checkoutDisabled,
-  });
+  const projectCheckout = useSteady({ branch: checkout.data?.branch });
   const [rootId, setRootId] = useState<string | null>(() =>
     threadStorage(id).reply.load(),
   );

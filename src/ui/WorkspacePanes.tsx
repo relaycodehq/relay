@@ -236,7 +236,6 @@ export function PaneHeader({
   icon,
   title,
   onClose,
-  closeDisabled,
   onSlots,
   detail,
 }: {
@@ -245,7 +244,6 @@ export function PaneHeader({
   /** Muted text after the title, like which folder the pane shows. */
   detail?: { text: string; title?: string };
   onClose: () => void;
-  closeDisabled?: boolean;
   onSlots?: (update: (slots: PaneSlots) => PaneSlots) => void;
 }) {
   const titleRef = useCallback(
@@ -269,11 +267,7 @@ export function PaneHeader({
         <div className="pane-title-slot" ref={titleRef} />
       </div>
       <div className="pane-header-actions" ref={actionsRef} />
-      <IconButton
-        label={`Close ${title.toLowerCase()}`}
-        disabled={closeDisabled}
-        onClick={onClose}
-      >
+      <IconButton label={`Close ${title.toLowerCase()}`} onClick={onClose}>
         <X size={15} />
       </IconButton>
     </header>

@@ -42,7 +42,6 @@ function setup() {
   const showPane = vi.fn(),
     showSurface = vi.fn(),
     onError = vi.fn();
-  const blocked = vi.fn(() => false);
   const params = {
     project: { id: "p1", plain: false },
     panes: { show: showPane, visible: [], setOpen: vi.fn() },
@@ -64,7 +63,6 @@ function setup() {
         { show: showSurface } as unknown as Parameters<typeof usePaneOpens>[1],
         {} as unknown as Parameters<typeof usePaneOpens>[2],
         folder,
-        { blocked } as unknown as Parameters<typeof usePaneOpens>[4],
         onError,
       ),
     (child) => createElement(QueryClientProvider, { client }, child),
@@ -81,7 +79,6 @@ function setup() {
     revealed,
     showPane,
     showSurface,
-    blocked,
     onError,
   };
 }
@@ -165,23 +162,13 @@ it("lets a direct editor open supersede an earlier lookup", async () => {
   expect(s.revealed).not.toHaveBeenCalled();
 });
 
-it("opens a changed file with its changes and checks the current unsaved edit lock", async () => {
-  const pending = deferred<string[]>();
-  vi.mocked(api.projectFiles).mockReturnValue(pending.promise);
+it("opens a changed file with its changes", async () => {
   const s = setup();
   s.folder.tree = tree(["src/a.ts"]);
   s.result.rerender();
   await s.result().openChatFile(file("a.ts"));
   expect(s.opened).toHaveBeenCalledExactlyOnceWith({ ...file("src/a.ts"), changes: true });
   expect(s.revealed).not.toHaveBeenCalled();
-  s.opened.mockClear();
-  s.showSurface.mockClear();
-  const opening = s.result().openChatFile(file("b.ts"));
-  s.blocked.mockReturnValue(true);
-  pending.resolve(["b.ts"]);
-  await opening;
-  expect(s.opened).not.toHaveBeenCalled();
-  expect(s.showSurface).not.toHaveBeenCalled();
 });
 
 it("ignores errors after a workspace switch or unmount", async () => {

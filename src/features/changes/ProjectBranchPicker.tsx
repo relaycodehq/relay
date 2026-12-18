@@ -27,8 +27,6 @@ export interface BranchChoice {
  * somewhere else than the checkout, so nothing about the checkout locks it.
  */
 export interface BranchPickInterceptor {
-  /** Switching the checkout is held off for now; picking still works. */
-  locked: boolean;
   /** Whether to switch the checkout as usual; false when the pick was taken care of. Asked even for the checkout's own branch. */
   pick: (choice: BranchChoice, list: BranchList) => boolean;
   /** The checkout refused to switch, `reason` saying why; without it, the picker says why. */
@@ -64,8 +62,6 @@ export const ProjectBranchPicker = memo(function ProjectBranchPicker({
   const syncState = useBranchSync(projectId);
   // Without it the label would say it's loading forever.
   const branchError = branch === undefined ? syncState.tree.error : null;
-  // What changes the checkout in place waits, even when a pick has somewhere else to go.
-  const held = disabled || !!intercept?.locked;
   // Another worktree holds them, so the checkout can't switch to them;
   // picking a remote checks out its local twin when there is one.
   const intercepting = !!intercept;
@@ -164,11 +160,9 @@ export const ProjectBranchPicker = memo(function ProjectBranchPicker({
                 ? creating
                   ? "Creating branch…"
                   : "Switching branch…"
-                : intercept?.locked
-                  ? "Your checkout is busy, so a branch picked here gets a worktree of its own."
-                  : intercept
-                    ? "Switches this project’s local checkout. A branch in a worktree is worked on there."
-                    : "Switches this project’s local checkout. Conflicting edits stay safe."}
+                : intercept
+                  ? "Switches this project’s local checkout. A branch in a worktree is worked on there."
+                  : "Switches this project’s local checkout. Conflicting edits stay safe."}
             </p>
           </>
         }
@@ -177,7 +171,7 @@ export const ProjectBranchPicker = memo(function ProjectBranchPicker({
           branchError
             ? branchError.message
             : disabled
-              ? "Save your edits and wait for the agent before switching branches"
+              ? "Wait for the agent before switching branches"
               : "Switch or create a branch"
         }
         trigger={
@@ -202,7 +196,7 @@ export const ProjectBranchPicker = memo(function ProjectBranchPicker({
       />
       <BranchSyncControl
         state={syncState}
-        held={held}
+        held={disabled}
         onStartThread={onStartThread}
       />
     </>

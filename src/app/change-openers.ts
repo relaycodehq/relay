@@ -16,7 +16,7 @@ export function changeOpeners({
   onError,
 }: {
   where: string;
-  openInEditor: (target: FilesRequest) => boolean;
+  openInEditor: (target: FilesRequest) => void;
   startRequest: () => () => boolean;
   onError: (error: unknown) => void;
 }) {

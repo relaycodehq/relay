@@ -9,10 +9,6 @@ import { gitBlockedReason } from "../working-changes";
 import { RebaseConflictCard } from "../RebaseConflict";
 import { useBranchSync } from "../useBranchSync";
 import { IconButton, Spinner } from "../../../ui/ui";
-import {
-  LOCKED_MESSAGE,
-  useNavigationLock,
-} from "../../../lib/navigation-lock";
 import type { PaneSlots } from "../../../ui/WorkspacePanes";
 import { MiddleTruncate } from "../../../ui/MiddleTruncate";
 import "../../agents/composer-model-picker.css";
@@ -154,9 +150,6 @@ function SyncButton({
   agentRunning: boolean;
   push: React.ReactNode;
 }) {
-  // As in the branch picker: the checkout doesn't move under a running
-  // agent or an unsaved edit.
-  const { locked } = useNavigationLock();
   const {
     t,
     sync,
@@ -182,17 +175,15 @@ function SyncButton({
       >
         <Popover.Trigger
           className="primary"
-          disabled={busy || syncing || locked || agentRunning}
+          disabled={busy || syncing || agentRunning}
           title={
-            locked
-              ? LOCKED_MESSAGE
-              : agentRunning
-                ? "Pull once the agent is done"
-                : clash
-                  ? `Couldn’t rebase onto ${t.upstream}`
-                  : sync === "pull"
-                    ? `Pull ${n(t.behind)} from ${t.upstream}`
-                    : `Pull ${n(t.behind)} from ${t.upstream} and put your ${n(t.ahead)} on top`
+            agentRunning
+              ? "Pull once the agent is done"
+              : clash
+                ? `Couldn’t rebase onto ${t.upstream}`
+                : sync === "pull"
+                  ? `Pull ${n(t.behind)} from ${t.upstream}`
+                  : `Pull ${n(t.behind)} from ${t.upstream} and put your ${n(t.ahead)} on top`
           }
           onClick={() => void runSync()}
         >

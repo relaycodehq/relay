@@ -26,7 +26,6 @@ import { workingTreeKey } from "../../lib/working-tree-key";
 import { threadStorage } from "../../lib/thread-storage";
 import { workspaceId } from "../../../shared/workspaces";
 import { chatKey } from "../../lib/chat-events";
-import { useNavigationLock } from "../../lib/navigation-lock";
 import { worktreeQuery } from "../changes/turn-diff";
 import { projectChatsQuery } from "../../lib/workspace-queries";
 import { usePoll } from "../../lib/poll";
@@ -58,7 +57,6 @@ export function useThreadWorktree({
 }) {
   const poll = usePoll();
   const qc = useQueryClient();
-  const lock = useNavigationLock();
   // Where a new thread will work, as picked here or for the same draft on a
   // phone; until then, wherever the project's setting says. A started one
   // keeps its own.
@@ -141,7 +139,7 @@ export function useThreadWorktree({
     setError(new Error(reason)),
   );
   async function changeWorkspace(change: () => Promise<ChatSummary>) {
-    if (!chat || lock.blocked() || running) return;
+    if (!chat || running) return;
     await run(async () => {
       const summary = await change();
       qc.setQueriesData<ChatSummary[]>(
@@ -192,7 +190,7 @@ export function useThreadWorktree({
     /** Shows why a branch control couldn't do what was picked. */
     showError,
     recreate,
-    selectionDisabled: running || lock.locked,
+    selectionDisabled: running,
     ...removal,
   });
 }

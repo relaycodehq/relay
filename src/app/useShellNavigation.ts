@@ -17,7 +17,6 @@ import {
   saveDraftScope,
   setCurrentNewThread,
 } from "../features/composer/drafts";
-import type { NavigationLock } from "../lib/navigation-lock";
 import { openThread } from "../lib/thread-storage";
 import type { ThreadView } from "../features/thread/useThreadView";
 import { useWorkspacePanes } from "../lib/workspace-panes";
@@ -41,7 +40,6 @@ export type ShellNavigation = ReturnType<typeof useShellNavigation>;
  */
 export function useShellNavigation(
   projects: Project[] | undefined,
-  lock: NavigationLock,
   view: ThreadView,
   pinned?: ThreadWindow,
 ) {
@@ -103,7 +101,6 @@ export function useShellNavigation(
     next?: ChatSummary,
     fresh: boolean | string = false,
   ) {
-    if (lock.blocked()) return false;
     if (pinned) {
       elsewhere(p.id, fresh ? null : next?.id);
       return false;
@@ -136,7 +133,7 @@ export function useShellNavigation(
 
   /** A thread keeps the scope it started with; another one takes a new thread. */
   function newThreadIn(next: ChatScope) {
-    if (lock.blocked() || pinned) return;
+    if (pinned) return;
     // A deep review already set up opens again rather than starting over.
     const review =
       next.kind === "review" && project ? reviewDraftIn(project.id) : undefined;

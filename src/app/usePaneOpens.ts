@@ -8,7 +8,6 @@ import { threadDraftKey } from "../lib/thread-storage";
 import type { FilesRequest } from "../features/files/file-link-target";
 import { changeOpeners } from "./change-openers";
 import { chatFileOpener } from "./chat-file-opener";
-import type { NavigationLock } from "../lib/navigation-lock";
 import { requestChannel } from "../lib/request-channel";
 import {
   isEditorElsewhere,
@@ -47,7 +46,6 @@ export function usePaneOpens(
   panel: PanelTabs,
   view: ThreadView,
   folder: ThreadFolder,
-  lock: NavigationLock,
   onError: (error: unknown) => void,
 ) {
   const qc = useQueryClient();
@@ -100,8 +98,6 @@ export function usePaneOpens(
   function togglePane(id: PaneId) {
     // A pane hidden behind a zoom reads as closed, so a click brings it back.
     const open = panes.visible.includes(id);
-    // Closing the panel would unmount Files and its unsaved edit.
-    if (open && id === "panel" && panel.has("files") && lock.blocked()) return;
     panes.setOpen(id, !open);
     if (open && id !== "chat") view.setViewing(NO_VIEWING);
   }
@@ -121,7 +117,7 @@ export function usePaneOpens(
   }
   /**
    * Shows `target` in Files, or in the editor's own window, which takes a
-   * version as the file on disk; false when an unsaved edit holds the view.
+   * version as the file on disk.
    */
   function openInEditor(target: FilesRequest) {
     request.current++;
@@ -134,12 +130,10 @@ export function usePaneOpens(
             : target;
         void openInEditorWindow(folder.where, file).catch(onError);
       }
-      return true;
+      return;
     }
-    if (lock.blocked()) return false;
     fileOpens.send(target);
     openSurface("files");
-    return true;
   }
   /** A PR thread's file, in its Review. */
   function revealInReview(target: ProjectFileLink) {

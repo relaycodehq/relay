@@ -3,10 +3,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ChatSummary, Project } from "../../shared/projects";
 import { api } from "../lib/api";
 import { fitHeader } from "./header-fit";
-import {
-  NavigationLockProvider,
-  useNavigationLockRoot,
-} from "../lib/navigation-lock";
 import { useReportRequests } from "../features/bug-report/useReportRequests";
 import { onOpenSettings } from "../lib/settings-page";
 import { useStableCallback } from "../lib/useStableCallback";
@@ -80,9 +76,8 @@ export default function ProjectShell() {
   const [choosePR, setChoosePR] = useState(false);
   const [error, setError] = useState<unknown>();
   useUndoShortcut(setError);
-  const lock = useNavigationLockRoot((message) => setError(new Error(message)));
   const view = useThreadView();
-  const nav = useShellNavigation(projects.data, lock, view);
+  const nav = useShellNavigation(projects.data, view);
   const { project, chat, draftId, panes, navigate } = nav;
   /** A deep review's reviewer is reached from its review, and leads back to it. */
   const reviewOf = (c: ChatSummary | undefined) => {
@@ -92,7 +87,7 @@ export default function ProjectShell() {
       ? { title: review.title, open: () => void navigate(project, review) }
       : undefined;
   };
-  const { toggleUsage, toggleSchedules } = useToolPages(nav, lock);
+  const { toggleUsage, toggleSchedules } = useToolPages(nav);
   // Pull requests, Usage or Schedules instead of a project.
   const elsewhere = nav.surface !== "project";
   const poppedOut = useHasOwnWindow(chat?.id);
@@ -120,15 +115,10 @@ export default function ProjectShell() {
   // Scratchpad chats have their own sidebar section and never show as projects.
   const realProjects = projects.data?.filter((p) => !p.scratch) ?? [];
   const everyThread = useEveryThread(realProjects);
-  const tools = useThreadTools(nav, view, lock, boot.data?.account, setError);
+  const tools = useThreadTools(nav, view, boot.data?.account, setError);
   const { opens, prs, host } = tools;
-  const links = useIncomingLinks(boot.data, nav, signIn, lock, setError);
-  const pullsPage = usePullsPage(
-    lock,
-    projects.refetch,
-    prs.openInProject,
-    setError,
-  );
+  const links = useIncomingLinks(boot.data, nav, signIn);
+  const pullsPage = usePullsPage(projects.refetch, prs.openInProject, setError);
   const spotNow = useShellSpot(nav);
   /** Opens a thread that took a while to make, unless the user went elsewhere meanwhile. */
   async function openCreated(c: ChatSummary, from: ShellSpot) {
@@ -138,11 +128,10 @@ export default function ProjectShell() {
   const starts = useNewThreads(
     nav,
     projects,
-    lock,
     () => composer.current?.focus(),
     setError,
   );
-  useOpenedFolders(boot.data, projects, lock, starts.open);
+  useOpenedFolders(boot.data, projects, starts.open);
   const addProjectOn = useStableCallback((computerId?: string) =>
     starts.addProject("root", computerId),
   );
@@ -153,7 +142,6 @@ export default function ProjectShell() {
   const { open, openChatById } = useThreadOpening(nav, projects, setError);
   const runCommand = useShellCommands({
     nav,
-    lock,
     gitActions,
     starts,
     opens,
@@ -190,7 +178,7 @@ export default function ProjectShell() {
           <PullsTitle
             where={pullsPage.where}
             onNav={pullsPage.go}
-            onLeave={() => !lock.blocked() && nav.setInbox(false)}
+            onLeave={() => nav.setInbox(false)}
           />
         );
       case "usage":
@@ -279,9 +267,7 @@ export default function ProjectShell() {
             hidden={settings.open}
             onChoosePR={
               project.repository || account
-                ? () => {
-                    if (!lock.blocked()) setChoosePR(true);
-                  }
+                ? () => setChoosePR(true)
                 : undefined
             }
             onCommand={runCommand}
@@ -360,7 +346,6 @@ export default function ProjectShell() {
           nav={nav}
           settings={settings}
           sidebar={sidebar}
-          lock={lock}
           goToPulls={pullsPage.go}
           onUsage={toggleUsage}
           onSchedules={toggleSchedules}
@@ -425,5 +410,5 @@ export default function ProjectShell() {
       )}
     </div>
   );
-  return <NavigationLockProvider value={lock}>{page}</NavigationLockProvider>;
+  return page;
 }
