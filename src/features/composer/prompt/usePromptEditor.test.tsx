@@ -94,3 +94,33 @@ it("copies a screenshot pill with its screenshot, so another draft gets the pict
     copiedImages(html.innerHTML).map(({ n, file, src }) => [n, file.name, src]),
   ).toEqual([[1, "shot.png", png]]);
 });
+
+it("deletes what is selected, even before the browser reports the selection", () => {
+  const editor = mount("Second thoughts", {
+    onChange: () => {},
+    onCursor: () => {},
+  })();
+  const input = editor.view.dom;
+  act(() => {
+    editor.commands.setTextSelection(editor.state.doc.content.size);
+    editor.view.focus();
+  });
+  // happy-dom reports a selection at once, Chromium only after this task.
+  const holdBack = (event: Event) => event.stopImmediatePropagation();
+  window.addEventListener("selectionchange", holdBack, true);
+  document.getSelection()!.selectAllChildren(input);
+  window.removeEventListener("selectionchange", holdBack, true);
+  expect(editor.state.selection.empty).toBe(true);
+  act(
+    () =>
+      void input.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Delete",
+          keyCode: 46,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+  );
+  expect(promptText(editor.state.doc)).toBe("");
+});

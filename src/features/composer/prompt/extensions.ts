@@ -1,6 +1,7 @@
 import { Extension } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, type Transaction } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import { handOver } from "../../../lib/shortcuts";
 import { promptText } from "../prompt-text";
@@ -8,6 +9,16 @@ import { ComposerDictation } from "./dictation";
 import { ImageTag } from "./image-pill";
 import { FileTag, Paste, Quote, Skill } from "./pills";
 import { UltrathinkWord } from "./ultrathink-word";
+
+/**
+ * Has the editor read the page's selection now. Chromium reports a selection
+ * made with the keyboard (⇧⌘←) a moment later, and a key that gets in first
+ * would act on the old one: Delete at the end of the text did nothing.
+ */
+function catchUpWithSelection(view: EditorView) {
+  if (view.composing) return;
+  view.dom.ownerDocument.dispatchEvent(new Event("selectionchange"));
+}
 
 /** The most characters a message holds. */
 const LIMIT = 32000;
@@ -44,6 +55,16 @@ export const promptExtensions = () => [
       return [
         new Plugin({
           filterTransaction: withinLimit,
+        }),
+      ];
+    },
+  }),
+  Extension.create({
+    name: "freshSelection",
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          props: { handleDOMEvents: { keydown: catchUpWithSelection } },
         }),
       ];
     },

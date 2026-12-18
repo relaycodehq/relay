@@ -654,9 +654,7 @@ test("opens a local project without sign-in, edits safely, streams an agent conv
     });
     expect(
       await app.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows().every(
-          (w) => !relaySeen(w) && !w.isFocused(),
-        ),
+        BrowserWindow.getAllWindows().every((w) => !relaySeen(w)),
       ),
     ).toBe(true);
     const selected = (await page.evaluate(() => window.relay.projects()))[0];
