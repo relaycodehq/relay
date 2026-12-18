@@ -5,6 +5,7 @@ import {
   readFile,
   realpath,
   rm,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
@@ -1008,6 +1009,29 @@ it("keeps draft links when creating a continued session without changing an exis
   );
   expect(again.created).toBe(false);
   expect(again.chat.links).toEqual(links);
+});
+
+it("stores whole milliseconds when importing a session with a fractional file time", async () => {
+  const id = "fractional-mtime";
+  const path = await writeCodexSession(
+    join(root, "codex-home"),
+    repo,
+    id,
+    turns,
+  );
+  const at = Date.parse("2026-10-10T12:00:00Z");
+  const seconds = (at + 0.75) / 1000;
+  await utimes(path, seconds, seconds);
+
+  const [source] = await chats.imports.list("codex");
+  const result = await chats.imports.run("codex", [
+    { key: source!.key, chats: [id] },
+  ]);
+  expect(result.projects[0]!.chats[0]!.chat).toMatchObject({
+    updated: at,
+    seenAt: at,
+    settledAt: at,
+  });
 });
 
 for (const provider of ["codex", "claude"] as const) {

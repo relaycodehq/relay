@@ -92,25 +92,28 @@ export function forPhoneRun(run: SubagentDetail): SubagentDetail {
   };
 }
 
-/** A thread's entry in the phone's lists. */
+/**
+ * Older imports copied fractional file times into updated, settledAt and
+ * seenAt. Android reads each as a Long and rejects the whole list on a fraction.
+ */
 export function summaryForPhone(c: ChatSummary): RemoteChatSummary {
   return {
     id: c.id,
     projectId: c.projectId,
     title: c.title,
     scope: c.scope.kind,
-    updated: c.updated,
+    updated: Math.trunc(c.updated),
     created: c.created,
     ...(c.provider ? { provider: c.provider } : {}),
     ...(c.running ? { running: true, runningSince: c.runningSince } : {}),
     ...(c.waiting ? { waiting: true } : {}),
     ...(c.asking ? { asking: true } : {}),
     ...(c.blocked ? { blocked: true } : {}),
-    ...(c.settledAt ? { settledAt: c.settledAt } : {}),
+    ...(c.settledAt ? { settledAt: Math.trunc(c.settledAt) } : {}),
     ...(c.settleWhenDone ? { settleWhenDone: c.settleWhenDone } : {}),
     ...(c.autoSettled ? { autoSettled: true } : {}),
     ...(c.markedUnread ? { markedUnread: true } : {}),
-    ...(c.seenAt ? { seenAt: c.seenAt } : {}),
+    ...(c.seenAt ? { seenAt: Math.trunc(c.seenAt) } : {}),
     ...(c.snoozedUntil
       ? { snoozedUntil: c.snoozedUntil, snoozedAt: c.snoozedAt }
       : {}),
