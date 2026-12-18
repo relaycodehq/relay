@@ -20,20 +20,41 @@ data class StartedFamilies(
     val headers: Set<String>,
 )
 
+/**
+ * The lead whose family each thread is shown in, when that lead shows. A second opinion on a
+ * started thread stands beside it, under the same lead: only a lead's own card lists a family.
+ */
+private fun familyLeads(active: List<RemoteChatSummary>, resting: Map<String, RemoteChatSummary>): Map<String, String> {
+    val listed = active.associateBy { it.id }
+    fun leadOf(c: RemoteChatSummary?) = c?.startedBy?.chatId?.takeIf { it in listed || it in resting }
+    val leads = HashMap<String, String>()
+    for (c in active) {
+        val passed = mutableSetOf(c.id)
+        var lead = leadOf(c)
+        var next = lead
+        while (next != null && passed.add(next)) {
+            lead = next
+            next = leadOf(listed[next])
+        }
+        if (lead != null) leads[c.id] = lead
+    }
+    return leads
+}
+
 fun startedFamilies(active: List<RemoteChatSummary>, settled: List<RemoteChatSummary> = emptyList()): StartedFamilies {
-    val listed = active.map { it.id }.toSet()
     val resting = settled.associateBy { it.id }
+    val leads = familyLeads(active, resting)
     val started = LinkedHashMap<String, MutableList<RemoteChatSummary>>()
     for (c in active) {
-        val lead = c.startedBy?.chatId
-        if (lead != null && lead.isNotEmpty() && (lead in listed || lead in resting)) started.getOrPut(lead) { mutableListOf() }.add(c)
+        val lead = leads[c.id] ?: continue
+        started.getOrPut(lead) { mutableListOf() }.add(c)
     }
     val sorted = started.mapValues { (_, children) -> children.sortedWith(byStanding) }
     val top = mutableListOf<RemoteChatSummary>()
     val headers = LinkedHashSet<String>()
     for (c in active) {
-        val lead = c.startedBy?.chatId ?: ""
-        if (lead !in sorted) top.add(c)
+        val lead = leads[c.id]
+        if (lead == null) top.add(c)
         else if (lead in resting && lead !in headers) {
             headers.add(lead)
             top.add(resting.getValue(lead))

@@ -4,6 +4,8 @@
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { z } from "zod";
+import { hasAccounts } from "../../shared/agent-accounts";
+import { usageProviderSchema } from "../../shared/agents";
 import { remoteProjectMethods } from "../../shared/handoff";
 import type { Project } from "../../shared/projects";
 import type { ProviderUsage } from "../../shared/provider-usage";
@@ -20,6 +22,7 @@ import {
   type TerminalSessionPick,
 } from "../../shared/terminal-sessions";
 import { idSchema } from "../../shared/validation";
+import { accountFor } from "../agents/accounts";
 import { repositoryNames } from "../git/bundles";
 import { expandHome, listFolders } from "../projects/folder-inspect";
 import { ComputerShells } from "./computer-shells";
@@ -87,7 +90,7 @@ export class HostedProjects {
         const method = z.enum(computerCallMethods).parse(args[0]);
         const rest = z.array(z.unknown()).max(9).parse(args[1]);
         if (!this.host.dispatch) throw new Error("This Relay can't do that.");
-        if (method === "providerUsage") return this.usage(rest);
+        if (method === "providerUsage") return this.usage(rest, device.id);
         return this.host.dispatch(method, rest);
       }
       case "projectCall": {
@@ -113,15 +116,30 @@ export class HostedProjects {
   }
 
   /**
-   * The limits of this computer's usual sign-in, and no more: not another
-   * account's or a third computer's, nor the saved resets, which are spent here.
+   * An agent's limits for a thread the device follows here, or without one
+   * for the account new threads start on. No more than that: the device can't
+   * name an account or a third computer, and saved resets are spent here.
    */
-  private async usage([provider, force]: unknown[]) {
+  private async usage(args: unknown[], deviceId: string) {
+    const provider = usageProviderSchema.parse(args[0]);
+    const threadId = idSchema.optional().parse(args[2]);
+    const thread = threadId && (await this.followed(threadId, deviceId));
+    const account = hasAccounts(provider)
+      ? accountFor(provider, thread ? thread.accounts?.[provider] : undefined)
+      : undefined;
     const usage = (await this.host.dispatch?.("providerUsage", [
       provider,
-      force,
+      args[1],
+      account,
     ])) as ProviderUsage;
     return { ...usage, resets: null };
+  }
+
+  /** The thread the device follows here by `id`. */
+  private async followed(id: string, deviceId: string) {
+    return (await this.host.projects())
+      .flatMap((p) => this.host.chats.list(p.id))
+      .find((c) => followedBy(c, deviceId) === id);
   }
 
   /** Runs the job for a thread's id, or waits for the one already running for it. */

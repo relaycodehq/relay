@@ -11,6 +11,8 @@ import { NoUsageStrip, UsageStrip } from "./UsageStrip";
 import type { usePickerUsage } from "./usePickerUsage";
 
 export type PickerAccount = {
+  /** The thread it's for, once it exists. */
+  chatId?: string;
   of: (provider: UsageProvider) => string | undefined;
   footer: (
     provider: UsageProvider,
@@ -37,7 +39,7 @@ export function ModelPickerFooter({
   provider,
   computer,
   account,
-  usage: { usage, now },
+  usage: { usage, staleSince, now },
   container,
 }: {
   category: Category;
@@ -63,6 +65,7 @@ export function ModelPickerFooter({
         (accountHere?.footer(footerAgent, now, container) ?? (
           <UsageStrip
             usage={usage[footerAgent]}
+            staleSince={staleSince[footerAgent]}
             now={now}
             accountId={accountHere?.of(footerAgent)}
             accountName={

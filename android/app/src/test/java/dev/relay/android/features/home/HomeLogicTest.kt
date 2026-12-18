@@ -69,6 +69,18 @@ class StartedFamiliesTest {
     }
 
     @Test
+    fun aSecondOpinionOnAStartedThreadStandsBesideItUnderTheSameLead() {
+        val worker = child("worker", "lead", 1)
+        val opinion = child("opinion", "worker", 2)
+        val active = startedFamilies(listOf(opinion, worker, chat("lead")))
+        assertEquals(listOf("lead"), active.top.map { it.id })
+        assertEquals(listOf("worker", "opinion"), active.started.getValue("lead").map { it.id })
+        val settled = startedFamilies(listOf(opinion, worker), listOf(chat("lead")))
+        assertEquals(listOf("lead"), settled.top.map { it.id })
+        assertEquals(listOf("worker", "opinion"), settled.started.getValue("lead").map { it.id })
+    }
+
+    @Test
     fun foldsKeepTheNewest200AndMoveARetoggledLeadToTheEnd() {
         var folds = emptyMap<String, Boolean>()
         for (i in 0 until 205) folds = withFamilyFold(folds, "l$i", true)

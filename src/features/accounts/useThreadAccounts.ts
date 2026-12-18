@@ -50,6 +50,7 @@ export function useThreadAccounts(
       ? threadAccount(state, provider, picked[provider] ?? pinned?.[provider])
       : undefined;
   return {
+    chatId,
     state,
     of,
     /** More than one account to choose between. */

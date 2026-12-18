@@ -13,6 +13,7 @@ import {
   type UsageMeter,
   type UsageWindow,
 } from "../../../shared/provider-usage";
+import { StaleUsage } from "./StaleUsage";
 import { UsageMeters } from "./UsageMeters";
 import { ResetUsage } from "./saved-resets/ResetUsage";
 import { putUsage } from "./provider-usage";
@@ -29,6 +30,7 @@ function shortLabel(window: UsageWindow) {
 /** The picker's summary; full meters stay one click away. */
 export function UsageStrip({
   usage,
+  staleSince,
   now,
   accountId = SYSTEM_ACCOUNT,
   accountName,
@@ -36,6 +38,8 @@ export function UsageStrip({
   container,
 }: {
   usage: ProviderUsage | undefined;
+  /** When `usage` was read, if reading it again failed. */
+  staleSince?: number;
   now: number;
   accountId?: string;
   accountName?: string;
@@ -75,6 +79,7 @@ export function UsageStrip({
             className="usage-strip-status"
             aria-label={`View usage details for ${name}`}
           >
+            <StaleUsage since={staleSince} now={now} compact />
             {onCredits ? (
               <span
                 className="usage-strip-reading"
@@ -128,6 +133,7 @@ export function UsageStrip({
                 className="usage-strip-details"
                 aria-label={`Usage details for ${name}`}
               >
+                <StaleUsage since={staleSince} now={now} />
                 <UsageMeters
                   usage={usage}
                   now={now}

@@ -982,7 +982,8 @@
 .usage-ring-fill {
   transition: stroke-dashoffset 400ms ease;
 }
-.usage-ring-trigger[data-loading] svg {
+.usage-ring-trigger[data-loading] svg,
+.usage-ring-trigger[data-stale] svg {
   opacity: 0.45;
 }
 .usage-ring-flame {
@@ -1089,6 +1090,10 @@
   margin: 0;
   font-size: 11px;
   font-weight: 600;
+}
+.usage-stale {
+  color: var(--muted);
+  font-size: 11px;
 }
 .usage-ring-status {
   margin: 0;
