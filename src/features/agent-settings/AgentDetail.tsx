@@ -316,12 +316,8 @@ export function AgentDetail({
         </>
       )}
 
-      {!unknown && (
-        <>
-          <h5 className="agent-detail-section">Skills and MCP servers</h5>
-          {tools}
-        </>
-      )}
+      <h5 className="agent-detail-section">Skills and MCP servers</h5>
+      {tools}
     </>
   );
 }
