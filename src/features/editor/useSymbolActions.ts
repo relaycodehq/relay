@@ -81,6 +81,8 @@ function actionsFor(path: string, served: boolean, latest: RefObject<Inputs>): S
       const wordColumn = word ? word.from - view.state.doc.lineAt(pos).from + 1 : column;
       const onDeclaration = only.path === path && only.line === line && only.column === wordColumn;
       if (onDeclaration) return symbols.at(line, column, "references");
+      if (!latest.current.onOpenFile && only.path !== path)
+        return symbols.at(line, column, "definition");
       goTo(view, { path: only.path, line: only.line, column: only.column });
     };
     const serverAnswer = served ? lspActions.definition(view, pos) : Promise.resolve(false);
