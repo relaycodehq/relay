@@ -165,6 +165,16 @@ private func child(_ id: String, _ lead: String, _ created: Int64, _ fields: [St
     #expect(familyLine(f.started["lead"]!) == "2 threads · all done")
 }
 
+@Test func aSecondOpinionOnAStartedThreadStandsBesideItUnderTheSameLead() {
+    let worker = child("worker", "lead", 1), opinion = child("opinion", "worker", 2)
+    let active = startedFamilies([opinion, worker, chat("lead")])
+    #expect(active.top.map(\.id) == ["lead"])
+    #expect(active.started["lead"]?.map(\.id) == ["worker", "opinion"])
+    let settled = startedFamilies([opinion, worker], settled: [chat("lead")])
+    #expect(settled.top.map(\.id) == ["lead"])
+    #expect(settled.started["lead"]?.map(\.id) == ["worker", "opinion"])
+}
+
 @Test func foldsKeepTheNewest200AndMoveARetoggledLeadToTheEnd() {
     var folds = FamilyFolds()
     for i in 0..<205 { folds.fold("l\(i)", open: true) }

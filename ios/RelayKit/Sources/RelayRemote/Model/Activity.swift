@@ -209,23 +209,45 @@ public struct StartedFamilies: Sendable, Equatable {
     public var headers: Set<String>
 }
 
+/// The lead whose family each thread is shown in, when that lead shows. A second opinion on a
+/// started thread stands beside it, under the same lead: only a lead's own card lists a family.
+private func familyLeads(_ active: [RemoteChatSummary], resting: [String: RemoteChatSummary]) -> [String: String] {
+    let listed = Dictionary(active.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    func leadOf(_ c: RemoteChatSummary?) -> String? {
+        guard let id = c?.startedBy?.chatId, listed[id] != nil || resting[id] != nil else { return nil }
+        return id
+    }
+    var leads: [String: String] = [:]
+    for c in active {
+        var passed: Set<String> = [c.id]
+        var lead = leadOf(c)
+        var next = lead
+        while let id = next, passed.insert(id).inserted {
+            lead = id
+            next = leadOf(listed[id])
+        }
+        leads[c.id] = lead
+    }
+    return leads
+}
+
 /// Threads another thread's agent started sit under their lead.
 public func startedFamilies(_ active: [RemoteChatSummary], settled: [RemoteChatSummary] = []) -> StartedFamilies {
-    let listed = Set(active.map(\.id))
     let resting = Dictionary(settled.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    let leads = familyLeads(active, resting: resting)
     var started: [String: [RemoteChatSummary]] = [:]
     for c in active {
-        if let lead = c.startedBy?.chatId, !lead.isEmpty, listed.contains(lead) || resting[lead] != nil {
-            started[lead, default: []].append(c)
-        }
+        if let lead = leads[c.id] { started[lead, default: []].append(c) }
     }
     started = started.mapValues { $0.sorted(by: byStanding) }
     var top: [RemoteChatSummary] = []
     var headers = Set<String>()
     for c in active {
-        let lead = c.startedBy?.chatId ?? ""
-        if started[lead] == nil { top.append(c) }
-        else if let header = resting[lead], headers.insert(lead).inserted { top.append(header) }
+        guard let lead = leads[c.id] else {
+            top.append(c)
+            continue
+        }
+        if let header = resting[lead], headers.insert(lead).inserted { top.append(header) }
     }
     return StartedFamilies(top: top, cards: top.filter { !headers.contains($0.id) }, started: started, headers: headers)
 }
