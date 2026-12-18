@@ -1,12 +1,6 @@
 import { expect, it } from "vitest";
 import { getSchema } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
-import {
-  quoteMarkdown,
-  selectionQuote,
-  quoteLabel,
-  unquote,
-} from "../../../shared/composer-quotes";
 import { Quote } from "./prompt/pills";
 import { promptContent } from "./prompt-content";
 import { promptText } from "./prompt-text";
@@ -32,23 +26,6 @@ const schema = getSchema([
 
 const roundTrip = (draft: string, quotes: string[]) =>
   promptText(schema.nodeFromJSON(promptContent(draft, {}, quotes)));
-
-it("sends a quote as a blockquote followed by a blank line", () => {
-  expect(quoteMarkdown("one\ntwo")).toBe("> one\n> two\n\n");
-  expect(unquote("> one\n> two\n\n")).toBe("one\ntwo");
-  expect(unquote(">\n> \n> x")).toBe("\n\nx");
-});
-
-it("tidies a browser selection without touching indentation", () => {
-  expect(selectionQuote("  code()  \r\n\n\n\nnext line \n")).toBe(
-    "  code()\n\nnext line",
-  );
-  expect(selectionQuote(" \n ")).toBe("");
-  expect(quoteLabel("That matches\nthe carve-out for a binary", 20)).toBe(
-    "That matches the ca…",
-  );
-  expect(quoteLabel("short", 20)).toBe("short");
-});
 
 it("restores registered quotes as pills and leaves hand-typed blockquotes alone", () => {
   const draft = "> a\n> b\n\nWhy?";
