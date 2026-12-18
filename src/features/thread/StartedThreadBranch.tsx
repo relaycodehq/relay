@@ -7,7 +7,6 @@ import {
 import type { ProjectCheckout } from "./ThreadWhere";
 import type { ThreadWorktree } from "./useThreadWorktree";
 import { pickBranch } from "./worktree-start";
-import { useNavigationLock } from "../../lib/navigation-lock";
 
 /**
  * A started thread's branch. Picking one takes the thread there: the
@@ -27,7 +26,6 @@ export function StartedThreadBranch({
   disabled: boolean;
   onStartThread?: (text: string, send: boolean) => Promise<void>;
 }) {
-  const lock = useNavigationLock();
   if (worktree.inWorktree)
     return (
       <WorktreeBranch
@@ -44,16 +42,15 @@ export function StartedThreadBranch({
       />
     );
   const moves: BranchPickInterceptor = {
-    locked: checkout.locked,
     pick: ({ name, create }, list) => {
-      // A new branch is made in the checkout, which waits while it's busy.
-      if (create) return !lock.blocked();
+      // A new branch is made in the checkout.
+      if (create) return true;
       const next = pickBranch({
         mode: "checkout",
         name,
         list,
         checkout: checkout.branch,
-        locked: checkout.locked,
+        locked: false,
       });
       if (next.kind === "worktree") void worktree.workOn(name);
       return next.kind === "switch";
@@ -67,9 +64,9 @@ export function StartedThreadBranch({
     <ProjectBranchPicker
       projectId={project.id}
       branch={checkout.branch}
-      // A review only switches the checkout, as it always did.
-      disabled={disabled || (!worktree.branchSwitchable && checkout.locked)}
+      disabled={disabled}
       onStartThread={onStartThread}
+      // A review only switches the checkout, as it always did.
       intercept={worktree.branchSwitchable ? moves : undefined}
     />
   );

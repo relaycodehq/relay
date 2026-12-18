@@ -3,7 +3,6 @@ import { ChevronDown, GitBranch } from "lucide-react";
 import type { BranchList } from "../../../shared/branches";
 import type { Project } from "../../../shared/projects";
 import { api } from "../../lib/api";
-import { LOCKED_MESSAGE } from "../../lib/navigation-lock";
 import { MiddleTruncate } from "../../ui/MiddleTruncate";
 import { BranchSelect } from "../changes/BranchSelect";
 import { ProjectBranchPicker } from "../changes/ProjectBranchPicker";
@@ -84,20 +83,16 @@ export function NewThreadBranch({
         disabled={disabled}
         onStartThread={onStartThread}
         intercept={{
-          locked: checkout.locked,
           pick: ({ name, create }, list) => {
-            if (create) {
-              if (checkout.locked) makeElsewhere(name, LOCKED_MESSAGE);
-              return !checkout.locked;
-            }
+            if (create) return true;
             const next = pickBranch({
               mode: "checkout",
               name,
               list,
               checkout: checkout.branch,
-              locked: checkout.locked,
+              locked: false,
             });
-            go(next, LOCKED_MESSAGE);
+            go(next, "");
             return next.kind === "switch";
           },
           refused: ({ name, create }, reason, list) =>
@@ -130,7 +125,7 @@ export function NewThreadBranch({
             name,
             list,
             checkout: checkout.branch,
-            locked: checkout.locked,
+            locked: false,
           }),
           "",
         )

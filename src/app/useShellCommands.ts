@@ -5,7 +5,6 @@ import {
   type MainWindowCommand,
 } from "../../shared/thread-windows";
 import { api } from "../lib/api";
-import type { NavigationLock } from "../lib/navigation-lock";
 import { openSettings, type SettingsCategory } from "../lib/settings-page";
 import { useStableCallback } from "../lib/useStableCallback";
 import type { GitActionsHandle } from "../features/changes/GitActions";
@@ -21,7 +20,6 @@ import type { ShellNavigation } from "./useShellNavigation";
  */
 export function useShellCommands({
   nav,
-  lock,
   gitActions,
   starts,
   opens,
@@ -29,7 +27,6 @@ export function useShellCommands({
   setError,
 }: {
   nav: ShellNavigation;
-  lock: NavigationLock;
   gitActions: RefObject<GitActionsHandle | null>;
   starts: ReturnType<typeof useNewThreads>;
   opens: ThreadTools["opens"];
@@ -39,7 +36,6 @@ export function useShellCommands({
 }) {
   const { project, navigate } = nav;
   function runCommand(command: RelayCommand) {
-    if (lock.blocked()) return false;
     const startsFresh = command === "new" || command === "clear";
     if (command === "openpr") gitActions.current?.openPr();
     else if (startsFresh && project?.scratch) void starts.scratch();

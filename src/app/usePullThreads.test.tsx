@@ -13,7 +13,6 @@ import {
 } from "../features/composer/drafts";
 import { threadDraftKey } from "../lib/thread-storage";
 import type { ChatSummary, Project } from "../../shared/projects";
-import type { NavigationLock } from "../lib/navigation-lock";
 import type { ThreadView } from "../features/thread/useThreadView";
 
 vi.mock("../lib/api", () => ({
@@ -33,7 +32,6 @@ function deferred<T>() {
 
 const ref = { owner: "o", name: "r", number: 7 };
 const thread = { id: "pr-thread", projectId: "a" } as ChatSummary;
-const lock = { locked: false, blocked: () => false } as unknown as NavigationLock;
 
 type Nav = Parameters<typeof usePullThreads>[0];
 
@@ -60,7 +58,7 @@ function setup(reviewOpen = false) {
   let nav = navIn("a", reviewOpen ? ref : null);
   const client = new QueryClient();
   const result = mount(
-    () => usePullThreads(nav, lock, vi.fn()),
+    () => usePullThreads(nav, vi.fn()),
     (child) => createElement(QueryClientProvider, { client }, child),
   );
   const moveTo = (projectId: string) => {
@@ -152,8 +150,8 @@ function mountWithShell(project: Project, initialChats: ChatSummary[]) {
   });
   const result = mount(
     () => {
-      const nav = useShellNavigation([project], lock, view);
-      const pulls = usePullThreads(nav, lock, vi.fn());
+      const nav = useShellNavigation([project], view);
+      const pulls = usePullThreads(nav, vi.fn());
       return { nav, pulls };
     },
     (child) => createElement(QueryClientProvider, { client }, child),

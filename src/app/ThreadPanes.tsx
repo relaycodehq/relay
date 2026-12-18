@@ -9,7 +9,6 @@ import type { LinkedFolder, Project } from "../../shared/projects";
 import type { QuestionTarget } from "../../shared/questions";
 import type { SourceControlKind } from "../../shared/source-control";
 import type { Account, Pull, PullRef } from "../../shared/types";
-import { useNavigationLock } from "../lib/navigation-lock";
 import type { PaneOpens } from "./usePaneOpens";
 import type { ThreadFolder } from "./useThreadFolder";
 import {
@@ -88,8 +87,8 @@ export function ThreadChanges({
   // Editing takes over from the diff, so Review steps aside for Files; not
   // for an editor in its own window, which leaves this one as it was.
   const editFile = (path: string, line?: number) => {
-    const opened = opens.openInEditor({ path, line, directory: false });
-    if (opened && !editorElsewhere) opens.togglePane("changes");
+    opens.openInEditor({ path, line, directory: false });
+    if (!editorElsewhere) opens.togglePane("changes");
   };
   const reviewFile = `relay-project-review-file:${project.id}:${pull.number}`;
   return (
@@ -221,7 +220,6 @@ function usePanelTabItems(
   panel: PanelTabs,
   pageKey: (page?: string) => string,
   filesPath: string | null,
-  locked: boolean,
 ) {
   const previews = usePreviewStates();
   let terminals = 0;
@@ -255,7 +253,6 @@ function usePanelTabItems(
             : tab.surface === "files" && filesPath
               ? filesPath.split("/").pop() || SURFACE_LABELS.files
               : SURFACE_LABELS[tab.surface],
-      closeDisabled: tab.surface === "files" && locked,
       unseen: tab.key === panel.unseen,
     };
   });
@@ -323,7 +320,6 @@ export function ThreadPanel({
   /** The folders linked to the thread with `/add-dir`, which Files shows beside the project's. */
   links?: readonly LinkedFolder[];
 }) {
-  const { locked } = useNavigationLock();
   const { where, detail, gone, deleted } = folder;
   const [historySlots, setHistorySlots] = useState<PaneSlots>(NO_SLOTS);
   const historyTitle = useCallback(
@@ -338,7 +334,7 @@ export function ThreadPanel({
   const { filesPath, filesViewing } = useFilesViewing(view.setViewing, where);
   const front = panel.front;
   const pageKey = (page?: string) => previewKey(project.id, chatId, page);
-  const tabs = usePanelTabItems(panel, pageKey, filesPath, locked);
+  const tabs = usePanelTabItems(panel, pageKey, filesPath);
   useNewTabKey(panel, pageKey);
   const close = (key: string) =>
     closePanelTab(key, { panel, projectId: project.id, chatId, opens });
@@ -390,7 +386,6 @@ export function ThreadPanel({
         </IconButton>
         <IconButton
           label="Close panel"
-          disabled={locked && panel.has("files")}
           onClick={() => opens.togglePane("panel")}
         >
           <X size={15} />

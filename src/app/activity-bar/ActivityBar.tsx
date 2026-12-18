@@ -20,7 +20,6 @@ import { usePutOffRelayUpdate } from "../../features/updates/put-off";
 import type { PullsTarget } from "../../features/pulls/pull-board";
 import type { useSettingsPage } from "../../features/settings/useSettingsPage";
 import { useBarPosition } from "../../lib/activity-bar-position";
-import type { NavigationLock } from "../../lib/navigation-lock";
 import { useShortcutLabel } from "../../lib/shortcuts";
 import type { ShellNavigation, Surface } from "../useShellNavigation";
 import type { SidebarVisibility } from "../useSidebarVisibility";
@@ -54,7 +53,6 @@ interface BarProps {
   nav: ShellNavigation;
   settings: ReturnType<typeof useSettingsPage>;
   sidebar: SidebarVisibility;
-  lock: NavigationLock;
   /** Moves within the open Pull requests page, from a PR back to its board. */
   goToPulls: (target: PullsTarget) => void;
   onUsage: () => void;
@@ -69,17 +67,14 @@ function barPageFor(surface: Surface, settingsOpen: boolean): BarPage {
 
 /** Which button is lit, and where each button goes. */
 function barNavigation(props: BarProps, shows: SidebarShows) {
-  const { nav, settings, sidebar, lock, goToPulls, onUsage, onSchedules } =
-    props;
+  const { nav, settings, sidebar, goToPulls, onUsage, onSchedules } = props;
   const page = barPageFor(nav.surface, settings.open);
   const showing = (list: SidebarShows) => page === "threads" && shows === list;
-  /** To the threads' page from another, unless something there holds it. */
+  /** To the threads' page from another. */
   const leavePage = () => {
-    if (page === "threads") return true;
-    if (lock.blocked()) return false;
+    if (page === "threads") return;
     settings.close();
     nav.setSurface("project");
-    return true;
   };
   // Settings covers the page but not the bar, so the page's own button
   // uncovers it rather than moving it.
@@ -91,19 +86,19 @@ function barNavigation(props: BarProps, shows: SidebarShows) {
     /** Back to the threads from a page or Settings; on them already, the sidebar folds. */
     showThreads() {
       if (showing("threads")) return sidebar.toggle();
-      if (leavePage()) setSidebarShows("threads");
+      leavePage();
+      setSidebarShows("threads");
     },
     /** The paired computers' own threads in the sidebar; on them already, it folds. */
     showComputers() {
       if (showing("computers")) return sidebar.toggle();
-      if (!leavePage()) return;
+      leavePage();
       setSidebarShows("computers");
       if (sidebar.hidden) sidebar.toggle();
     },
     /** From the page itself back to its board; from anywhere else to where it was left. */
     openPulls() {
       if (coveredBySettings("inbox")) return settings.close();
-      if (lock.blocked()) return;
       if (nav.inbox) goToPulls({ to: "board" });
       else nav.setInbox(true);
     },

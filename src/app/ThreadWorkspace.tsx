@@ -10,7 +10,6 @@ import type { ChatSummary, Project } from "../../shared/projects";
 import { threadWorktree } from "../../shared/projects";
 import type { Account, PullRef } from "../../shared/types";
 import type { SettingsCategory } from "../lib/settings-page";
-import { LOCKED_MESSAGE, type NavigationLock } from "../lib/navigation-lock";
 import { paneFrame, usePaneRow, type PaneId } from "../lib/workspace-panes";
 import { useStableCallback } from "../lib/useStableCallback";
 import { usePanelTabs } from "../features/panel/panel-tabs";
@@ -52,7 +51,6 @@ type ChatProps = ComponentProps<typeof ProjectChat>;
 export function useThreadTools(
   nav: ShellNavigation,
   view: ThreadView,
-  lock: NavigationLock,
   account: Account | null | undefined,
   setError: (error: unknown) => void,
 ) {
@@ -62,14 +60,13 @@ export function useThreadTools(
     nav.panes.layout.thread,
     nav.panes.layout.open.panel,
   );
-  const opens = usePaneOpens(nav, panel, view, folder, lock, setError);
-  const prs = usePullThreads(nav, lock, setError);
+  const opens = usePaneOpens(nav, panel, view, folder, setError);
+  const prs = usePullThreads(nav, setError);
   const host = useHostAccount(nav.project?.repository, account);
   const [cardSlot, setCardSlot] = useState<HTMLElement | null>(null);
   return {
     nav,
     view,
-    lock,
     terminal,
     folder,
     panel,
@@ -89,7 +86,7 @@ export type ThreadTools = ReturnType<typeof useThreadTools>;
  * `move` leads the strip: popping the thread out, or putting it back.
  */
 export function ThreadHeaderActions({
-  tools: { nav, lock, folder, panel, opens, prs, host, terminal, setError },
+  tools: { nav, folder, panel, opens, prs, host, terminal, setError },
   project,
   gitActions,
   move,
@@ -118,7 +115,6 @@ export function ThreadHeaderActions({
           project={project}
           where={folder.where}
           connected={!!host.account}
-          locked={lock.locked ? LOCKED_MESSAGE : undefined}
           ref={gitActions}
           onConnect={onConnectHost}
           onReview={(ref) => void prs.review(ref)}
@@ -136,7 +132,6 @@ export function ThreadHeaderActions({
         <ThreadPaneToggles
           panes={panes}
           pull={pull}
-          filesOpen={panel.has("files")}
           unseen={!panes.layout.open.panel && !!panel.unseen}
           onToggle={opens.togglePane}
         />

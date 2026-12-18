@@ -5,10 +5,6 @@ import type { Project } from "../../shared/projects";
 import type { ThreadWindow } from "../../shared/thread-windows";
 import { api } from "../lib/api";
 import { onOpenSettings } from "../lib/settings-page";
-import {
-  NavigationLockProvider,
-  useNavigationLockRoot,
-} from "../lib/navigation-lock";
 import { useThreadView } from "../features/thread/useThreadView";
 import type { GitActionsHandle } from "../features/changes/GitActions";
 import type { ComposerControls } from "../features/composer/ProjectComposer";
@@ -48,11 +44,10 @@ export default function ThreadWindowShell({
   const gitActions = useRef<GitActionsHandle>(null);
   const composer = useRef<ComposerControls>(null);
   const [error, setError] = useState<unknown>();
-  const lock = useNavigationLockRoot((message) => setError(new Error(message)));
   const view = useThreadView();
-  const nav = useShellNavigation(projects.data, lock, view, thread);
+  const nav = useShellNavigation(projects.data, view, thread);
   const { project, chat } = nav;
-  const tools = useThreadTools(nav, view, lock, boot.data?.account, setError);
+  const tools = useThreadTools(nav, view, boot.data?.account, setError);
   const realProjects = projects.data?.filter((p) => !p.scratch) ?? [];
   const everyThread = useEveryThread(realProjects);
   // Read while this window is in front, its "New" divider and all.
@@ -79,7 +74,6 @@ export default function ThreadWindowShell({
   const toMain = () =>
     void api.openInMainWindow(thread.projectId).catch(setError);
   function runCommand(command: RelayCommand) {
-    if (lock.blocked()) return false;
     if (command === "openpr") gitActions.current?.openPr();
     else if (command === "files" || command === "changes")
       tools.opens.openCode(command);
@@ -138,5 +132,5 @@ export default function ThreadWindowShell({
       )}
     </div>
   );
-  return <NavigationLockProvider value={lock}>{page}</NavigationLockProvider>;
+  return page;
 }

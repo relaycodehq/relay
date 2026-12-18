@@ -14,7 +14,6 @@ import {
   moveDraft,
   readDraft,
 } from "../features/composer/drafts";
-import type { NavigationLock } from "../lib/navigation-lock";
 import { threadDraftKey } from "../lib/thread-storage";
 import type { ShellNavigation } from "./useShellNavigation";
 import { projectChatsQuery } from "../lib/workspace-queries";
@@ -51,7 +50,6 @@ type PullNavigation = Pick<
 /** PR threads: found or made, and opened on the chat or beside the PR's Review. */
 export function usePullThreads(
   nav: PullNavigation,
-  lock: NavigationLock,
   onError: (error: unknown) => void,
 ) {
   const qc = useQueryClient();
@@ -64,7 +62,7 @@ export function usePullThreads(
    * the user went elsewhere meanwhile.
    */
   async function openInProject(p: Project, ref: PullRef) {
-    if (!p.repository || lock.blocked()) return;
+    if (!p.repository) return;
     const from = spotNow();
     // The project's spelling of its repository, which its threads use.
     const pr = {
@@ -112,12 +110,12 @@ export function usePullThreads(
     return true;
   }
 
-  useReviewThreadStart(nav, lock, onError);
+  useReviewThreadStart(nav, onError);
   return {
     open,
     /** The open project's thread about `ref`, beside its Review. */
     async review(ref: PullRef) {
-      if (!project || lock.blocked()) return;
+      if (!project) return;
       if (await open(ref)) panes.show("changes");
     },
     openInProject,
@@ -132,7 +130,6 @@ export function usePullThreads(
  */
 function useReviewThreadStart(
   nav: PullNavigation,
-  lock: NavigationLock,
   onError: (error: unknown) => void,
 ) {
   const qc = useQueryClient();
@@ -179,7 +176,7 @@ function useReviewThreadStart(
 
   const reviewOpen = panes.layout.open.changes;
   useEffect(() => {
-    if (reviewOpen && pull && !chatId && !chat && chats.data && !lock.locked)
+    if (reviewOpen && pull && !chatId && !chat && chats.data)
       void startReviewThread(pull);
   }, [
     reviewOpen,
@@ -190,6 +187,5 @@ function useReviewThreadStart(
     chatId,
     chat?.id,
     !!chats.data,
-    lock.locked,
   ]);
 }

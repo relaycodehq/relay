@@ -12,7 +12,6 @@ import {
 import type { ChatSummary, Project } from "../../shared/projects";
 import type { PullRef } from "../../shared/types";
 import { api } from "../lib/api";
-import { useNavigationLock } from "../lib/navigation-lock";
 import { useShortcutLabel } from "../lib/shortcuts";
 import type { SidebarVisibility } from "./useSidebarVisibility";
 import {
@@ -278,19 +277,15 @@ function paneLook(id: PaneId, pull: PullRef | null, unseen?: boolean) {
 export function ThreadPaneToggles({
   panes: { layout, visible, move },
   pull,
-  filesOpen,
   unseen,
   onToggle,
 }: {
   panes: WorkspacePanes;
-  /** The panel has Files open, which may hold an unsaved edit. */
-  filesOpen: boolean;
   /** The closed panel holds something the agent opened. */
   unseen?: boolean;
   pull: PullRef | null;
   onToggle: (id: PaneId) => void;
 }) {
-  const { locked } = useNavigationLock();
   return (
     <PaneToggles
       onToggle={onToggle}
@@ -298,11 +293,8 @@ export function ThreadPaneToggles({
       panes={panesOf(layout.order, !!pull).map((id) => ({
         id,
         open: visible.includes(id),
-        // The panel stays open over an unsaved edit in Files, and so does
-        // the last open pane. One off screen for lack of room still comes back.
-        disabled:
-          (id === "panel" && locked && visible.includes(id) && filesOpen) ||
-          (visible.includes(id) && visible.length === 1),
+        // The last open pane stays. One off screen for lack of room still comes back.
+        disabled: visible.includes(id) && visible.length === 1,
         ...paneLook(id, pull, unseen),
       }))}
     />

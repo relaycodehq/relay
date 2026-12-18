@@ -11,10 +11,9 @@ import { StartedThreadBranch } from "./StartedThreadBranch";
 import type { ThreadWorktree } from "./useThreadWorktree";
 import { WorkspaceControl } from "./WorktreeControls";
 
-/** The project checkout's branch, and whether switching it is held off. */
+/** The project checkout's branch; null when its HEAD is detached. */
 export interface ProjectCheckout {
   branch?: string | null;
-  locked: boolean;
 }
 
 /**

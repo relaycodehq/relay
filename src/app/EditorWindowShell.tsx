@@ -2,10 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { EditorWindow } from "../../shared/editor-windows";
 import { checkoutLabel } from "../../shared/working-tree";
-import {
-  NavigationLockProvider,
-  useNavigationLockRoot,
-} from "../lib/navigation-lock";
 import { bootstrapQuery, projectsQuery } from "../lib/workspace-queries";
 import { useEditorWindowShortcut } from "../features/editor-windows/EditorWindowButtons";
 import {
@@ -41,7 +37,6 @@ export default function EditorWindowShell({
   });
   const project = projects.data?.find((p) => p.id === editor.projectId);
   const [error, setError] = useState<unknown>();
-  const lock = useNavigationLockRoot((message) => setError(new Error(message)));
   const folder = useEditorFolder(project, where);
   const [viewing, setViewing] = useState<Viewing>();
   const name = project?.name;
@@ -64,39 +59,37 @@ export default function EditorWindowShell({
   if (boot.error) return <ErrorBox error={boot.error} />;
   if (!boot.data || !project) return <Loading text="Opening the editor…" />;
   return (
-    <NavigationLockProvider value={lock}>
-      <div className={`app project-app platform-${boot.data.platform}`}>
-        <EditorWindowTitlebar
-          projectName={project.name}
-          detail={detail}
-          where={where}
-          onError={setError}
-        />
-        <div className="project-layout">
-          <div className="editor-window-body">
-            {folder.gone ? (
-              <FolderGoneEmpty />
-            ) : (
-              <ProjectFiles
-                active
-                project={project}
-                where={where}
-                watched={folder.watched}
-                checks={folder.checks}
-                onViewing={setViewing}
-                opens={editorOpens}
-              />
-            )}
-          </div>
+    <div className={`app project-app platform-${boot.data.platform}`}>
+      <EditorWindowTitlebar
+        projectName={project.name}
+        detail={detail}
+        where={where}
+        onError={setError}
+      />
+      <div className="project-layout">
+        <div className="editor-window-body">
+          {folder.gone ? (
+            <FolderGoneEmpty />
+          ) : (
+            <ProjectFiles
+              active
+              project={project}
+              where={where}
+              watched={folder.watched}
+              checks={folder.checks}
+              onViewing={setViewing}
+              opens={editorOpens}
+            />
+          )}
         </div>
-        <WindowFlash />
-        {!!error && (
-          <div className="toast error">
-            <ErrorBox error={error} />
-            <button onClick={() => setError(undefined)}>Dismiss</button>
-          </div>
-        )}
       </div>
-    </NavigationLockProvider>
+      <WindowFlash />
+      {!!error && (
+        <div className="toast error">
+          <ErrorBox error={error} />
+          <button onClick={() => setError(undefined)}>Dismiss</button>
+        </div>
+      )}
+    </div>
   );
 }

@@ -6,8 +6,6 @@ export interface PaneTab {
   key: string;
   label: string;
   icon: ReactNode;
-  /** Kept open, like Files over an unsaved edit. */
-  closeDisabled?: boolean;
   closeLabel?: string;
   /** Opened for the user, who hasn't looked at it yet: a dot. */
   unseen?: boolean;
@@ -101,7 +99,7 @@ export function PaneTabs({
           onAuxClick={(event) => {
             if (event.button !== 1) return;
             event.preventDefault();
-            if (!tab.closeDisabled) onClose(tab.key);
+            onClose(tab.key);
           }}
         >
           <button
@@ -123,7 +121,6 @@ export function PaneTabs({
             className="pane-tab-close"
             aria-label={tab.closeLabel ?? `Close ${tab.label.toLowerCase()}`}
             title="Close"
-            disabled={tab.closeDisabled}
             onClick={() => onClose(tab.key)}
           >
             <X size={12} />

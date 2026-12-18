@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import type { Project } from "../../../shared/projects";
 import type { PullRef, Repo } from "../../../shared/types";
 import { api } from "../../lib/api";
-import type { NavigationLock } from "../../lib/navigation-lock";
 import {
   repoKey,
   type PullsLocation,
@@ -17,17 +16,13 @@ const NOWHERE: PullsLocation = { repo: null, pull: null, search: false };
  * the sidebar send it back to the board.
  */
 export function usePullsPage(
-  lock: NavigationLock,
   refetchProjects: () => Promise<unknown>,
   openInProject: (p: Project, ref: PullRef) => Promise<void>,
   onError: (error: unknown) => void,
 ) {
   const [where, setWhere] = useState<PullsLocation>(NOWHERE);
   const page = useRef<PullsPageHandle>(null);
-  const go = (target: PullsTarget) => {
-    if (lock.blocked()) return;
-    page.current?.go(target);
-  };
+  const go = (target: PullsTarget) => page.current?.go(target);
   /** Adds a project from the page; the PR open there moves to its thread. */
   async function addProject(repo?: Repo) {
     try {
