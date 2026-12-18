@@ -200,7 +200,10 @@ test("keeps several new-thread drafts in Activity and sends them from their card
     await prompt.fill("Second thoughts");
     await expect(thread).toHaveClass(/draft/);
     await expect(shelved).toHaveCount(0);
-    await prompt.fill("");
+    // fill("") selects and deletes within 20ms of the prompt's focus, when
+    // ProseMirror still puts its own selection back. Nobody types that fast.
+    await prompt.press("ControlOrMeta+a");
+    await prompt.press("Delete");
     await expect(thread).toHaveCount(0);
     await expect(shelved).toBeVisible();
 
