@@ -470,7 +470,7 @@ const ComposerBody = memo(function ComposerBody({
                   account={pickerAccount(accounts)}
                 />
               ),
-              account: accounts.several(to) && (
+              account: !computer && accounts.several(to) && (
                 <AccountControl provider={to} accounts={accounts} />
               ),
               effort: to !== "message" &&

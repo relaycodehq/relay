@@ -108,6 +108,7 @@ export const readMirrored = (messages: unknown) =>
 
 /**
  * A send as the computer takes it: with the files it names copied there,
+ * without the account picked here, as that computer has its own,
  * and without its pills' skills on one before `skillsBridge`, which refuses them.
  * One before `readOnlyModeBridge` gets no Read only send at all.
  */
@@ -115,7 +116,7 @@ export async function sendFor(
   infos: ComputerInfos,
   computer: { id: string; name: string },
   client: RemoteClient,
-  send: ProjectChatSend,
+  { account: _, ...send }: ProjectChatSend,
 ) {
   const bridge = async () =>
     (await infos.get(computer.id, client))?.bridge ?? 0;
@@ -133,7 +134,7 @@ export async function sendFor(
   if (!send.skills) return carried!;
   const info = await infos.get(computer.id, client).catch(() => null);
   if ((info?.bridge ?? 0) >= skillsBridge) return carried!;
-  const { skills: _, ...older } = carried!;
+  const { skills: _skills, ...older } = carried!;
   return older;
 }
 

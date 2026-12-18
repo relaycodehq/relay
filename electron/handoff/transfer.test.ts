@@ -51,6 +51,17 @@ it("refuses a Read only message to a thread on a computer too old for it", async
   expect(sent.runtimeMode).toBe("read-only");
 });
 
+it("leaves the account picked here out of a message to another computer", async () => {
+  const sent = await sendFor(
+    infosAt(current.bridge),
+    { id: "box", name: current.name },
+    client,
+    { ...readOnly, account: "default" },
+  );
+  expect(sent).not.toHaveProperty("account");
+  expect(sent.body).toBe("Look around");
+});
+
 it("carries first-message audio clips in firstSendOf and preserves audio on hand-back", async () => {
   const clipMeta = {
     id: "22222222-2222-4222-8222-222222222222",
