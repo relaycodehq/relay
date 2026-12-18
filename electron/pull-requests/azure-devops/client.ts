@@ -19,6 +19,7 @@ import type { AzureCliToken } from "../../azure-devops/cli-token";
 import { filePair } from "../file-pair";
 import { HostRequests, responseMessage, type RequestOptions } from "../request";
 import { branchRefs } from "./branches";
+import { countLines } from "./line-counts";
 import { azureMerge, azureMergeReadiness } from "./merge";
 import {
   ApiError,
@@ -39,7 +40,6 @@ import {
   commentOf,
   discussionOf,
   isLineThread,
-  lineCounts,
   reviewsOf,
   sha,
   threadComments,
@@ -48,14 +48,11 @@ import {
   waitsOn,
   type AzChange,
   type AzIteration,
-  type AzLineBlock,
   type AzPull,
   type AzThread,
   VERSION,
 } from "./shapes";
 
-/** File diffs are only served as a preview; without the flag Azure refuses them. */
-const FILE_DIFFS_VERSION = "api-version=7.1-preview.1";
 const MAX_FILE = 2 * 1024 * 1024;
 const PAGE = 50;
 
@@ -493,44 +490,8 @@ export class AzureDevOps implements PullHost {
       { signal },
     );
     const files = data.changeEntries.flatMap((c) => asChangedFile(c) ?? []);
-    await this.countLines(r, latest, files, signal);
+    await countLines(this, r, latest, files, signal);
     return { items: files, nextPage: data.nextSkip ? page + 1 : null };
-  }
-
-  /** Fills in each file's added and removed lines, which the change list doesn't carry. */
-  private async countLines(
-    r: Repo,
-    at: AzIteration,
-    files: ChangedFile[],
-    signal?: AbortSignal,
-  ) {
-    for (let i = 0; i < files.length; i += 50) {
-      const batch = files.slice(i, i + 50);
-      try {
-        const { data } = await this.request<{
-          value: { path: string; lineDiffBlocks?: AzLineBlock[] }[];
-        }>(`${this.repoPath(r)}/filediffs?${FILE_DIFFS_VERSION}`, {
-          method: "POST",
-          signal,
-          body: {
-            baseVersionCommit: sha(at.commonRefCommit),
-            targetVersionCommit: sha(at.sourceRefCommit),
-            fileDiffParams: batch.map((f) => ({
-              path: azurePath(f.filename),
-              originalPath: azurePath(f.previous_filename ?? f.filename),
-            })),
-          },
-        });
-        for (const diff of data.value) {
-          const file = batch.find((f) => azurePath(f.filename) === diff.path);
-          if (file) Object.assign(file, lineCounts(diff.lineDiffBlocks ?? []));
-        }
-      } catch (e) {
-        // The counts are a nicety; the list stands without them.
-        if (signal?.aborted || (e instanceof ApiError && e.status === 401))
-          throw e;
-      }
-    }
   }
 
   /**
