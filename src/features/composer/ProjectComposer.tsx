@@ -58,7 +58,7 @@ import { QuickSwitchHud } from "../quick-switch/QuickSwitchHud";
 import { usageControl } from "./UsageSlot";
 import type { ThreadCost } from "../../../shared/thread-cost";
 import { useThreadAccounts } from "../accounts/useThreadAccounts";
-import { AccountControl, accountUsageFooter } from "../accounts/AccountSwitch";
+import { AccountControl, pickerAccount } from "../accounts/AccountSwitch";
 import type { ComposerConversation } from "./composer-conversation";
 import {
   ComposerBelow,
@@ -467,11 +467,7 @@ const ComposerBody = memo(function ComposerBody({
                   defaultNames={catalogs.defaultNames}
                   computer={computer}
                   setup={setup}
-                  account={{
-                    of: accounts.of,
-                    footer: (provider, now, container) =>
-                      accountUsageFooter(provider, accounts, now, container),
-                  }}
+                  account={pickerAccount(accounts)}
                 />
               ),
               account: accounts.several(to) && (

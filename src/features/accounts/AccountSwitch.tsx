@@ -7,6 +7,7 @@ import {
   type AccountProvider,
 } from "../../../shared/agent-accounts";
 import { creditsLabel } from "../../../shared/provider-usage";
+import type { PickerAccount } from "../agents/ModelPickerFooter";
 import { UsageStrip } from "../agents/UsageStrip";
 import { AccountBars, AccountDial, headroom } from "./AccountBars";
 import type { ThreadAccounts } from "./useThreadAccounts";
@@ -23,8 +24,16 @@ export function accountUsageName(provider: string, accounts: ThreadAccounts) {
   return `${agentName(provider)} · ${selected?.label ?? "Default"}`;
 }
 
+/** What the model picker shows of the thread's accounts. */
+export const pickerAccount = (accounts: ThreadAccounts): PickerAccount => ({
+  chatId: accounts.chatId,
+  of: accounts.of,
+  footer: (provider, now, container) =>
+    accountUsageFooter(provider, accounts, now, container),
+});
+
 /** The picker's account selector and usage summary share one compact strip. */
-export function accountUsageFooter(
+function accountUsageFooter(
   provider: string,
   accounts: ThreadAccounts,
   now: number,

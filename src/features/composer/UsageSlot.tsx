@@ -48,7 +48,7 @@ export function usageControl({
           modelId={model?.id}
           modelName={model?.name}
           {...(computer
-            ? { computer }
+            ? { computer, chatId: accounts.chatId }
             : {
                 account: accounts.of(provider),
                 accountName: accountUsageName(provider, accounts),

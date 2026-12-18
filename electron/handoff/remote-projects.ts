@@ -149,7 +149,8 @@ export class RemoteProjects {
   }
 
   /**
-   * An agent's plan limits as the computer reads them for its usual sign-in.
+   * An agent's plan limits as the computer reads them, for the account the
+   * thread (`threadId`, by its id there) runs on, or the one in use there.
    * Its saved resets are left out: spending one here would spend this
    * computer's.
    */
@@ -157,10 +158,15 @@ export class RemoteProjects {
     computerId: string,
     provider: UsageProvider,
     force: boolean,
+    threadId?: string,
   ): Promise<ProviderUsage> {
     const usage = await this.call(computerId, async (client) => {
       if (!(await this.speaks(client, computerUsageBridge))) return undefined;
-      return client.call("computerCall", "providerUsage", [provider, force]);
+      return client.call("computerCall", "providerUsage", [
+        provider,
+        force,
+        ...(threadId ? [threadId] : []),
+      ]);
     });
     if (!usage)
       return {

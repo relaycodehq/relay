@@ -326,12 +326,13 @@ function withUsage(bridge: number) {
 
 it("reads limits on the project's computer, leaving out resets that would be spent here", async () => {
   const { call, remote } = withUsage(47);
-  const usage = await remote.providerUsage("pc", "codex", true);
+  const usage = await remote.providerUsage("pc", "codex", true, "thread");
   expect(usage.windows).toHaveLength(1);
   expect(usage.resets).toBeNull();
   expect(call).toHaveBeenLastCalledWith("computerCall", "providerUsage", [
     "codex",
     true,
+    "thread",
   ]);
 });
 

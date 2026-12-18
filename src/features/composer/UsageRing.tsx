@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { usePinOnClick } from "../../lib/usePinOnClick";
 import { Flame, RefreshCw } from "lucide-react";
@@ -20,6 +20,7 @@ import { CreditsRow } from "../agents/UsageMeters";
 import { SYSTEM_ACCOUNT } from "../../../shared/agent-accounts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNow } from "../../lib/useNow";
+import { StaleUsage } from "../agents/StaleUsage";
 import { UsageDial } from "../agents/UsageDial";
 import "../agents/composer-model-picker.css";
 import { agentName, type UsageProvider } from "../../../shared/agents";
@@ -114,6 +115,7 @@ export const UsageRing = memo(function UsageRing({
   account,
   accountName,
   computer,
+  chatId,
 }: {
   provider: UsageProvider;
   modelId?: string;
@@ -124,11 +126,14 @@ export const UsageRing = memo(function UsageRing({
   accountName?: string;
   /** The paired computer whose limits these are; left out for this one. */
   computer?: { id: string; name: string };
+  /** The thread there, which may run on another account than new ones. */
+  chatId?: string;
 }) {
+  const there = computer && { computerId: computer.id, chatId };
   const {
     readings: [reading],
     refresh: refreshUsage,
-  } = useUsageReadings([{ provider, account, computerId: computer?.id }]);
+  } = useUsageReadings([{ provider, account, there }]);
   const usage = reading.data;
   const now = useNow(20_000);
   const pinOnClick = usePinOnClick();
@@ -149,8 +154,11 @@ export const UsageRing = memo(function UsageRing({
         className="composer-control usage-ring-trigger"
         data-pace={state?.pace ?? "ok"}
         data-loading={state ? undefined : true}
+        data-stale={reading.staleSince ? true : undefined}
         aria-label={
-          state ? `${agent} usage: ${state.label}` : `${agent} usage, checking…`
+          state
+            ? `${agent} usage${reading.staleSince ? ", may be out of date" : ""}: ${state.label}`
+            : `${agent} usage, checking…`
         }
       >
         <UsageDial meters={state?.activeMeters ?? []} />
@@ -160,12 +168,13 @@ export const UsageRing = memo(function UsageRing({
         agent={agent}
         computerName={computer?.name}
         usage={usage}
+        stale={<StaleUsage since={reading.staleSince} now={now} />}
         state={state}
         account={account}
         accountName={accountName}
         refreshing={reading.isFetching}
         onRefresh={() =>
-          void refreshUsage(provider, account, computer?.id).catch(() => {})
+          void refreshUsage(provider, account, there).catch(() => {})
         }
       />
     </Popover.Root>
@@ -176,6 +185,7 @@ function UsageRingPopup({
   agent,
   computerName,
   usage,
+  stale,
   state,
   account,
   accountName,
@@ -185,6 +195,7 @@ function UsageRingPopup({
   agent: string;
   computerName?: string;
   usage: ProviderUsage | undefined;
+  stale: ReactNode;
   state: RingState | null;
   account?: string;
   accountName?: string;
@@ -238,18 +249,20 @@ function UsageRingPopup({
               />
             </button>
           </div>
-          {state ? (
-            state.meters.map((meter) => (
-              <UsageRow key={meter.id ?? meter.kind} meter={meter} />
-            ))
-          ) : (
-            <p className="usage-ring-status">Checking usage…</p>
-          )}
+          {stale}
+          <UsageRows state={state} />
           {usage?.credits && <CreditsRow credits={usage.credits} />}
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>
   );
+}
+
+function UsageRows({ state }: { state: RingState | null }) {
+  if (!state) return <p className="usage-ring-status">Checking usage…</p>;
+  return state.meters.map((meter) => (
+    <UsageRow key={meter.id ?? meter.kind} meter={meter} />
+  ));
 }
 
 function UsageRow({ meter }: { meter: RingMeter }) {

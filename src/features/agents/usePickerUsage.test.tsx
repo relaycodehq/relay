@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { usageProviders } from "../../../shared/agents";
+import type { ProviderUsage } from "../../../shared/provider-usage";
 import { api } from "../../lib/api";
 import { ModelPickerFooter } from "./ModelPickerFooter";
 import type { Category } from "./model-picker-catalog";
@@ -57,7 +58,7 @@ async function render(node: ReactNode) {
 let latest: ReturnType<typeof usePickerUsage>;
 
 function Probe({ computer }: { computer?: { id: string } }) {
-  latest = usePickerUsage(true, undefined, computer);
+  latest = usePickerUsage(true, { of: () => "here", chatId: "t" }, computer);
   return null;
 }
 
@@ -71,8 +72,11 @@ it("reads every agent that reports usage for a project on this computer", async 
 it("reads a project's limits from the computer it lives on, not from this one", async () => {
   await render(<Probe computer={{ id: "mini" }} />);
   expect(asked()).toEqual(new Set(usageProviders));
-  for (const [, , account, computerId] of usage.mock.calls)
-    expect([account, computerId]).toEqual(["default", "mini"]);
+  for (const [, , account, there] of usage.mock.calls)
+    expect([account, there]).toEqual([
+      "default",
+      { computerId: "mini", chatId: "t" },
+    ]);
   expect(latest.usage.opencode?.message).toBe("opencode says");
 });
 
@@ -84,7 +88,7 @@ const footer = (category: Category, computer?: typeof mini) => (
     category={category}
     provider="opencode"
     computer={computer}
-    usage={{ usage: {}, now: Date.now() }}
+    usage={{ usage: {}, staleSince: {}, now: Date.now() }}
   />
 );
 
@@ -96,6 +100,36 @@ it.each(["favorites", "opencode"] as const)(
     expect(host.textContent).not.toContain("Doesn't report usage");
   },
 );
+
+it("marks limits it can't read again as out of date", async () => {
+  const reading: ProviderUsage = {
+    provider: "opencode",
+    message: null,
+    windows: [
+      { kind: "weekly", usedPercent: 40, resetsAt: null, periodMs: 1000 },
+    ],
+  };
+  const now = Date.now();
+  const read = (staleSince?: number) =>
+    render(
+      <ModelPickerFooter
+        category="opencode"
+        provider="opencode"
+        computer={mini}
+        usage={{
+          usage: { opencode: reading },
+          staleSince: { opencode: staleSince },
+          now,
+        }}
+      />,
+    );
+  await read();
+  expect(host.querySelector(".usage-stale")).toBeNull();
+  await read(now - 10_000);
+  expect(host.querySelector(".usage-stale")?.textContent).toBe("Out of date");
+  await read(now - 7 * 60_000);
+  expect(host.querySelector(".usage-stale")?.textContent).toBe("7m old");
+});
 
 it.each(["favorites", "opencode"] as const)(
   "names no computer for a project on this one, on the %s tab",

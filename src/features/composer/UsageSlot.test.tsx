@@ -24,6 +24,7 @@ vi.mock("../../lib/api", () => ({ api: { providerUsage: vi.fn() } }));
 const HOUR = 60 * 60 * 1000;
 
 const accounts = {
+  chatId: "thread",
   of: () => undefined,
   state: undefined,
 } as unknown as ThreadAccounts;
@@ -147,8 +148,8 @@ it.each(["opencode", "claude", "antigravity"] as const)(
   "shows the %s limits of the computer the project lives on",
   async (provider) => {
     // Not signed in here, where the thread doesn't run.
-    usage.mockImplementation(async (p, _force, _account, computerId) =>
-      computerId === "mini"
+    usage.mockImplementation(async (p, _force, _account, there) =>
+      there?.computerId === "mini"
         ? { ...limits("claude"), provider: p }
         : { provider: p, windows: [], message: "Not signed in" },
     );
@@ -156,9 +157,39 @@ it.each(["opencode", "claude", "antigravity"] as const)(
     const shown = await show({ provider, computer, cost });
     expect(shown.ring).toBe(true);
     expect(shown.cost).toBe("This thread cost $0.42");
-    expect(usage).toHaveBeenCalledWith(provider, false, "default", "mini");
+    expect(usage).toHaveBeenCalledWith(provider, false, "default", {
+      computerId: "mini",
+      chatId: "thread",
+    });
   },
 );
+
+it("says its limits are old while the computer doesn't answer, and no longer once it does", async () => {
+  usage.mockResolvedValue(limits("claude"));
+  const computer = { id: "mini", name: "Mini" };
+  await show({ provider: "claude", computer });
+  const settled = () => act(() => new Promise((done) => setTimeout(done, 20)));
+  const dial = host.querySelector<HTMLButtonElement>(".usage-ring-trigger")!;
+  dial.click();
+  await settled();
+  const refresh = async () => {
+    document.querySelector<HTMLButtonElement>(".usage-ring-refresh")!.click();
+    await settled();
+  };
+  const popup = () => document.querySelector(".usage-ring-popup")!.textContent;
+  expect(popup()).not.toContain("refresh");
+
+  usage.mockRejectedValue(new Error("Mini is offline."));
+  await refresh();
+  expect(popup()).toContain("Couldn’t refresh");
+  expect(popup()).toContain("70% left");
+  expect(dial.dataset.stale).toBe("true");
+
+  usage.mockResolvedValue(limits("claude"));
+  await refresh();
+  expect(popup()).not.toContain("Couldn’t refresh");
+  expect(dial.dataset.stale).toBeUndefined();
+});
 
 it("shows the price alone for an agent without limits", async () => {
   const shown = await show({ provider: "amp", cost });

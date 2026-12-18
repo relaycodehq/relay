@@ -85,6 +85,10 @@
   color: var(--text);
   box-shadow: 0 8px 28px #0004;
 }
+.usage-strip-details > .usage-stale {
+  display: block;
+  padding: 8px 12px 0;
+}
 .usage-strip-details > .usage-footer {
   border-top: 0;
 }
