@@ -130,5 +130,6 @@ export function summaryForPhone(c: ChatSummary): RemoteChatSummary {
     ...(c.reviewer ? { reviewer: true } : {}),
     ...(c.limitResume ? { limitResume: c.limitResume } : {}),
     ...(c.notesMark ? { notesMark: c.notesMark } : {}),
+    ...(c.accounts ? { accounts: c.accounts } : {}),
   };
 }

@@ -2,6 +2,7 @@
 // phone shows them, diffs, dictation, read aloud and uploads, and the projects
 // and folders paired computers trade.
 
+import type { AccountProvider } from "./agent-accounts";
 import type { AgentProvider } from "./agents";
 import type { DictationModelState } from "./dictation";
 import type { SharedDraft } from "./drafts";
@@ -64,6 +65,8 @@ export interface RemoteChatSummary {
   limitResume?: LimitResume;
   /** Changes with the thread's notes, so a phone knows to fetch them again; missing before `notesBridge`. */
   notesMark?: string;
+  /** The account each agent runs on here, where it pinned one; missing before `accountsBridge`. */
+  accounts?: Partial<Record<AccountProvider, string>>;
 }
 
 export interface RemoteProject {

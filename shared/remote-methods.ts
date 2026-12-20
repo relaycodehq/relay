@@ -12,7 +12,9 @@ import { slowForwardedMethods } from "./handoff-methods";
  * opinions and pull requests (reading them, commenting and reviewing); only what the
  * phone app uses. Terminals, file saves, settings (bar the agent new threads
  * start on), sharing and anything that opens a desktop dialog are not on the
- * list and stay out of reach.
+ * list and stay out of reach. Of the agent accounts, a phone lists them, picks
+ * a thread's and the one new threads start on; adding, signing in and
+ * removing stay here.
  */
 export const phoneDesktopMethods = [
   "createProjectChat",
@@ -64,6 +66,9 @@ export const phoneDesktopMethods = [
   "projectWorktree",
   "projectCommands",
   "providerUsage",
+  "agentAccounts",
+  "setThreadAccount",
+  "useAgentAccount",
   "projectWorkingTree",
   "projectGitAction",
   "projectCiStatus",

@@ -2,7 +2,13 @@
 // version may use it. Bump `remoteBridgeVersion` when the bridge gains calls.
 
 /** Bumped when the bridge gains calls; a phone asks for an update of an older desktop. */
-export const remoteBridgeVersion = 47;
+export const remoteBridgeVersion = 48;
+/**
+ * Phones list the agent accounts (`agentAccounts`), switch a thread's
+ * (`setThreadAccount`) and the one new threads start on (`useAgentAccount`),
+ * and see which one each thread runs on (`accounts`).
+ */
+export const accountsBridge = 48;
 /**
  * A paired computer reads its own agents' plan limits (`providerUsage` through
  * `computerCall`), for the threads of the projects it hosts.
