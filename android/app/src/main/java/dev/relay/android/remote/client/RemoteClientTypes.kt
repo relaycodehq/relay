@@ -27,7 +27,7 @@ data class RemoteClientOptions(
     /** Per host while connecting, and per call. */
     val timeoutMs: Long = 15_000,
     /** How long one route gets before the next is tried beside it. */
-    val staggerMs: Long = 1_500,
+    val staggerMs: Long = 400,
     /** How often a link on a later route looks for an earlier one. */
     val betterRouteMs: Long = 60_000,
     /** Per call for the slow method lists. */

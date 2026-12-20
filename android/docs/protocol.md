@@ -83,7 +83,7 @@ The desktop accepts:
 - `learnHosts(fresh, via)` = de-duplicated `[...fresh.slice(0,7), via]`.
 
 ### Dialing (`shared/remote-client.ts`)
-- Hosts are raced in order with a **1500 ms stagger**. A failed dial launches the next one immediately.
+- Hosts are raced in order with a **400 ms stagger** on the phones (1500 ms between computers). A failed dial launches the next one immediately.
 - When pairing, the first socket whose channel opens claims the sign-in, and the other dials are cancelled. This ensures the one-time code is sent once.
 - Per-dial timeout is 15 s.
 - A `denied` reply stops every route and sets status `denied` permanently.

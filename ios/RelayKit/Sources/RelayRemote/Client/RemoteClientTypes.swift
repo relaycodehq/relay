@@ -43,7 +43,7 @@ public struct RemoteClientOptions: Sendable {
     /// Per host while connecting, and per call.
     public var timeout: Duration = .seconds(15)
     /// How long one route gets before the next is tried beside it.
-    public var stagger: Duration = .milliseconds(1500)
+    public var stagger: Duration = .milliseconds(400)
     /// How often a link on a later route looks for an earlier one.
     public var betterRoute: Duration = .seconds(60)
     /// Per call for the slow method lists.
