@@ -331,6 +331,11 @@ test("Antigravity asks fixed questions in full access, compacts, plans, and offe
     await agents
       .getByRole("button", { name: "Sign in with Antigravity", exact: true })
       .click();
+    await agents
+      .getByRole("textbox", { name: "Sign-in code" })
+      .fill("fixture-code");
+    await screenshot(page, { path: "test-results/antigravity-add-code.png" });
+    await agents.getByRole("button", { name: "Sign in", exact: true }).click();
     const workRow = agents
       .locator(".accounts-row")
       .filter({ hasText: "Work Google" });

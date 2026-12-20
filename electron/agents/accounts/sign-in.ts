@@ -1,16 +1,14 @@
 // Signs an account in with the CLI's own browser flow, run with the account's
 // folder as its home. Relay never sees the token: the CLI saves it there.
-import { signInAcp } from "../acp/sign-in";
-import { antigravityProfile } from "../acp/profiles";
+import { startCodeLogin } from "../antigravity";
 import type { ChildProcess } from "node:child_process";
 import type { AccountProvider } from "../../../shared/agent-accounts";
 import { findExecutable, spawnExecutable } from "../../platform/executables";
 import { terminate } from "../../platform/terminate";
 
-const LOGIN: Record<AccountProvider, string[]> = {
+const LOGIN: Record<Exclude<AccountProvider, "antigravity">, string[]> = {
   claude: ["auth", "login"],
   codex: ["login"],
-  antigravity: [],
 };
 
 /** Long enough to find the right browser window and pick an organisation. */
@@ -19,6 +17,9 @@ const TIMEOUT = 10 * 60_000;
 export interface SignIn {
   done: Promise<void>;
   cancel(): void;
+  /** The page that shows a code to paste back, for a sign-in that needs one. */
+  codePage?: Promise<string>;
+  enterCode?(code: string): void;
 }
 
 /** Starts the login; `done` settles when the CLI exits, rejecting with what it said. */
@@ -26,16 +27,7 @@ export async function startSignIn(
   provider: AccountProvider,
   env: Record<string, string>,
 ): Promise<SignIn> {
-  if (provider === "antigravity") {
-    const controller = new AbortController();
-    return {
-      done: signInAcp(
-        antigravityProfile(env, env.GEMINI_HOME ?? "default"),
-        controller.signal,
-      ),
-      cancel: () => controller.abort(),
-    };
-  }
+  if (provider === "antigravity") return startCodeLogin(env);
   const executable = await findExecutable(provider);
   const child: ChildProcess = spawnExecutable(executable, LOGIN[provider], {
     env,

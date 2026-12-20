@@ -47,7 +47,13 @@ export interface AgentAccountsState {
   accounts: AgentAccount[];
   inUse: Record<AccountProvider, string>;
   /** A sign-in Relay started and is waiting on, in the browser. */
-  signingIn: { provider: AccountProvider; id: string; label: string } | null;
+  signingIn: {
+    provider: AccountProvider;
+    id: string;
+    label: string;
+    /** The page that shows the code it waits for, pasted back into Relay. */
+    codePage?: string;
+  } | null;
   /** Why the last sign-in didn't finish. */
   signInError: string | null;
 }

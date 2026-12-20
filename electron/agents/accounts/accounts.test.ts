@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { StoredAccounts } from "../../../shared/agent-accounts";
 import { Store } from "../../app/store";
+import type { SignIn } from "./sign-in";
 
 const signedIn = new Set<string>();
 
@@ -22,8 +23,9 @@ vi.mock("./profiles", () => ({
   profileDir: (provider: string, id: string) => `/profiles/${provider}/${id}`,
 }));
 
-const signInFlow = { done: Promise.resolve(), cancel: () => {} };
+let signInFlow: SignIn = { done: Promise.resolve(), cancel: () => {} };
 vi.mock("./sign-in", () => ({ startSignIn: async () => signInFlow }));
+vi.mock("../antigravity", () => ({ usesGoogleSignIn: async () => true }));
 
 const { AgentAccounts, accountFor, accountHomes } = await import(".");
 
@@ -49,6 +51,7 @@ const three: StoredAccounts = {
 
 beforeEach(() => {
   signedIn.clear();
+  signInFlow = { done: Promise.resolve(), cancel: () => {} };
   for (const id of ["default", "work", "client"]) signedIn.add(`claude:${id}`);
 });
 
@@ -128,4 +131,42 @@ it("tells of a sign-in once it has saved an account, and not of one that saved n
   await vi.waitFor(() =>
     expect(signIns).toHaveBeenCalledExactlyOnceWith("antigravity"),
   );
+});
+
+it("waits for the code Google's page shows, then for the account it saves", async () => {
+  let finish = () => {};
+  const codes: string[] = [];
+  signInFlow = {
+    done: new Promise<void>((resolve) => (finish = resolve)),
+    codePage: Promise.resolve("https://accounts.google.com/code"),
+    cancel: () => {},
+    enterCode: (code) => {
+      codes.push(code);
+      signedIn.add("antigravity:default");
+      finish();
+    },
+  };
+  const accounts = new AgentAccounts(fakeStore(three), () => {});
+  expect(() => accounts.enterSignInCode("early")).toThrow(/No sign-in/);
+
+  const signingIn = accounts.signInToGoogle();
+  await vi.waitFor(async () =>
+    expect((await accounts.state()).signingIn?.codePage).toBe(
+      "https://accounts.google.com/code",
+    ),
+  );
+  accounts.enterSignInCode("4/code");
+  await expect(signingIn).resolves.toBe(true);
+  expect(codes).toEqual(["4/code"]);
+});
+
+it("fails the caller's sign-in with what went wrong, and takes another after", async () => {
+  const accounts = new AgentAccounts(fakeStore(three), () => {});
+  const rejected = Promise.reject(new Error("Google didn't accept that code."));
+  signInFlow = { done: rejected, cancel: () => {} };
+  await expect(accounts.signInToGoogle()).rejects.toThrow(/didn't accept/);
+
+  signedIn.add("antigravity:default");
+  signInFlow = { done: Promise.resolve(), cancel: () => {} };
+  await expect(accounts.signInToGoogle()).resolves.toBe(true);
 });

@@ -6,11 +6,13 @@ export {
   updateAntigravity,
 } from "./install";
 export { antigravityCommand } from "./command";
+export { startCodeLogin } from "./login";
 export { discoverAntigravitySkills } from "./skills";
 export {
   antigravityHome,
   antigravityAuthMethod,
   readAntigravityAccount,
+  usesGoogleSignIn,
   antigravityCredentialRevision,
 } from "./account";
 export { readAntigravityUsage, sweepAntigravityUsageTokens } from "./usage";

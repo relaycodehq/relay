@@ -63,21 +63,28 @@ export function AgentSignInPanel({
         {cli} is installed {on} but not signed in, so it can't list its models
         or run.
       </p>
-      <div className="agent-setup-actions">
-        <button
-          type="button"
-          className="primary"
-          disabled={opening}
-          onClick={() => void start()}
-        >
-          <SignInIcon opening={opening} inBrowser={inBrowser} />
-          {signInLabel({ opening, inBrowser, computer })}
-        </button>
-        {checkAgain}
-      </div>
-      <p className="agent-setup-hint" role={signIn.hint ? "alert" : undefined}>
-        {signIn.hint ?? signInHint({ inBrowser, name, computer })}
-      </p>
+      {signIn.codeForm || (
+        <>
+          <div className="agent-setup-actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={opening}
+              onClick={() => void start()}
+            >
+              <SignInIcon opening={opening} inBrowser={inBrowser} />
+              {signInLabel({ opening, inBrowser, computer })}
+            </button>
+            {checkAgain}
+          </div>
+          <p
+            className="agent-setup-hint"
+            role={signIn.hint ? "alert" : undefined}
+          >
+            {signIn.hint ?? signInHint({ inBrowser, name, computer })}
+          </p>
+        </>
+      )}
     </div>
   );
 }

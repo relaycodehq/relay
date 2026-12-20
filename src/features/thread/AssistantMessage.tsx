@@ -426,6 +426,7 @@ function SignIn({
 }) {
   const signIn = useAgentSignIn(provider, place);
   if (!signIn.offer) return null;
+  if (signIn.codeForm) return signIn.codeForm;
   return (
     <div className="agent-sign-in">
       {signIn.dialog}

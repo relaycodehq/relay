@@ -120,7 +120,23 @@ test("the model picker signs in an ACP agent whose models didn't list because it
     ).toBeVisible();
     await screenshot(page, { path: "test-results/acp-sign-in-panel.png" });
 
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const signIn = page.getByRole("button", { name: "Sign in", exact: true });
+    const code = page.getByRole("textbox", { name: "Sign-in code" });
+    await signIn.click();
+    await code.fill("not-the-code");
+    await signIn.click();
+    await expect(
+      page.getByText(/Google didn't accept that code/),
+    ).toBeVisible();
+
+    await signIn.click();
+    await expect(code).toBeVisible();
+    await screenshot(page, { path: "test-results/acp-sign-in-code.png" });
+    // Closing the picker leaves the sign-in waiting for its code.
+    await page.keyboard.press("Escape");
+    await openAntigravity();
+    await code.fill("fixture-code");
+    await signIn.click();
     await expect(
       page.getByRole("heading", { name: "Sign in to Antigravity" }),
     ).toBeHidden();

@@ -21,6 +21,7 @@ import {
   usualHome,
 } from "./profiles";
 import { startSignIn, type SignIn } from "./sign-in";
+import { usesGoogleSignIn } from "../antigravity";
 
 export { setProfilesRoot } from "./profiles";
 
@@ -28,6 +29,15 @@ export { setProfilesRoot } from "./profiles";
 type Accounts = {
   accounts: StoredAccount[];
   inUse: Record<AccountProvider, string>;
+};
+
+/** A sign-in that's under way. */
+type OpenSignIn = Omit<SignIn, "codePage"> & {
+  provider: AccountProvider;
+  id: string;
+  label: string;
+  /** The page whose code it waits for, once it does. */
+  codePage?: string;
 };
 
 let current: AgentAccounts | undefined;
@@ -87,9 +97,7 @@ export const accountHome = (provider: AccountProvider, id: string) =>
   id === SYSTEM_ACCOUNT ? usualHome(provider) : profileDir(provider, id);
 
 export class AgentAccounts {
-  private signIn:
-    (SignIn & { provider: AccountProvider; id: string; label: string }) | null =
-    null;
+  private signIn: OpenSignIn | null = null;
   private signInError: string | null = null;
   private signedIn: (provider: AccountProvider) => void = () => {};
 
@@ -154,6 +162,7 @@ export class AgentAccounts {
         provider: this.signIn.provider,
         id: this.signIn.id,
         label: this.signIn.label,
+        codePage: this.signIn.codePage,
       },
       signInError: this.signInError,
     };
@@ -169,14 +178,28 @@ export class AgentAccounts {
   }
 
   /** Signs a new account in; it joins the list once the CLI has saved its sign-in. */
-  add(provider: AccountProvider, label: string) {
-    return this.runSignIn(provider, randomUUID().slice(0, 8), label, true);
+  async add(provider: AccountProvider, label: string) {
+    await this.startSignIn(provider, randomUUID().slice(0, 8), label, true);
   }
 
   /** Runs the sign-in again, for an account whose login expired or was revoked. */
-  signInAgain(provider: AccountProvider, id: string) {
+  async signInAgain(provider: AccountProvider, id: string) {
     const account = this.find(provider, id);
-    return this.runSignIn(provider, id, account.label, false);
+    await this.startSignIn(provider, id, account.label, false);
+  }
+
+  /**
+   * Signs in the Google account new Antigravity threads start on, and waits
+   * for it; false when that account uses a key, which needs no code.
+   */
+  async signInToGoogle() {
+    const id = this.resolve("antigravity");
+    if (!(await usesGoogleSignIn(accountHome("antigravity", id)))) return false;
+    const { label } = this.find("antigravity", id);
+    const { result } = await this.startSignIn("antigravity", id, label, false);
+    const failure = await result;
+    if (failure) throw failure;
+    return true;
   }
 
   /** Calls `listener` whenever a sign-in has finished and saved an account. */
@@ -188,7 +211,15 @@ export class AgentAccounts {
     this.signIn?.cancel();
   }
 
-  private async runSignIn(
+  /** The code a page showed, for a sign-in waiting on one. */
+  enterSignInCode(code: string) {
+    if (!this.signIn?.enterCode || !this.signIn.codePage)
+      throw new Error("No sign-in is waiting for a code.");
+    this.signIn.enterCode(code);
+  }
+
+  /** Starts a sign-in; `result` settles once it's over, with why it failed. */
+  private async startSignIn(
     provider: AccountProvider,
     id: string,
     label: string,
@@ -197,11 +228,19 @@ export class AgentAccounts {
     if (this.signIn)
       throw new Error("Finish or cancel the sign-in that's already open.");
     if (id !== SYSTEM_ACCOUNT) await prepareProfile(provider, id);
-    const flow = await startSignIn(provider, accountEnv(provider, id));
-    this.signIn = { ...flow, provider, id, label };
+    const { codePage, ...flow } = await startSignIn(
+      provider,
+      accountEnv(provider, id),
+    );
+    const signIn: OpenSignIn = { ...flow, provider, id, label };
+    this.signIn = signIn;
+    void codePage?.then((page) => {
+      signIn.codePage = page;
+      void this.changed();
+    });
     this.signInError = null;
     console.info(`[sign-in] ${provider} ${id}: started`);
-    void flow.done
+    const result = flow.done
       .then(async () => {
         const { signedIn } = await readIdentity(provider, id);
         console.info(
@@ -226,12 +265,14 @@ export class AgentAccounts {
         this.signInError =
           e.message === "Sign-in cancelled." ? null : e.message;
         if (fresh) await removeProfile(provider, id).catch(() => {});
+        return e;
       })
       .finally(() => {
         this.signIn = null;
         void this.changed();
       });
     await this.changed();
+    return { result };
   }
 
   private find(provider: AccountProvider, id: string) {

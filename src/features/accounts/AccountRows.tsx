@@ -12,6 +12,7 @@ import {
 } from "../../../shared/agent-accounts";
 import { AccountBars, headroom } from "./AccountBars";
 import { useAgentAccounts } from "./agent-accounts";
+import { SignInCode } from "./SignInCode";
 import { useAccountsUsage } from "./useAccountUsage";
 import { usagePage } from "./usage-page";
 import "./accounts.css";
@@ -244,6 +245,8 @@ function AddAccount({
   const [name, setName] = useState("");
   const waiting =
     state.signingIn?.provider === provider ? state.signingIn : null;
+  if (waiting?.codePage)
+    return <SignInCode page={waiting.codePage} onError={onError} />;
   if (waiting)
     return (
       <span className="accounts-adding" role="status">

@@ -3,11 +3,19 @@ import {
   accountLabelSchema,
   accountProviderSchema,
 } from "../../shared/agent-accounts";
+import { z } from "zod";
 import { idSchema } from "../../shared/validation";
-import { agentName, agentProviderSchema } from "../../shared/agents";
+import {
+  agentName,
+  agentProviderSchema,
+  type AgentProvider,
+} from "../../shared/agents";
 import { agentRuntime } from "../agents";
 import { clearProviderUsage } from "../agents/provider-usage";
 import { takes, type ApiContext, type Handlers } from "./context";
+
+/** Google's code, or the whole address of the page it's on, which the CLI also takes. */
+const signInCodeSchema = z.string().trim().min(1).max(4000);
 
 /** Agent accounts: Settings' list, and a thread's own pick. */
 export function accountHandlers(ctx: ApiContext) {
@@ -18,12 +26,18 @@ export function accountHandlers(ctx: ApiContext) {
     if (provider === "antigravity")
       void agentUpdates.check(true).catch(() => {});
   });
+  /** Signs `provider` in from Relay; resolves once that's done. */
+  async function signIn(provider: AgentProvider) {
+    if (provider === "antigravity" && (await accounts.signInToGoogle())) return;
+    const runtime = agentRuntime(provider);
+    if (!runtime.signIn)
+      throw new Error(`${agentName(provider)} signs in in a terminal.`);
+    await runtime.signIn();
+  }
+
   return {
     signInAgent: takes([agentProviderSchema], async (provider) => {
-      const { signIn } = agentRuntime(provider);
-      if (!signIn)
-        throw new Error(`${agentName(provider)} signs in in a terminal.`);
-      await signIn();
+      await signIn(provider);
       return agentUpdates.check(true);
     }),
     signOutAgent: takes([agentProviderSchema], async (provider) => {
@@ -43,6 +57,9 @@ export function accountHandlers(ctx: ApiContext) {
       (provider, id) => accounts.signInAgain(provider, id),
     ),
     cancelAgentAccountSignIn: async () => accounts.cancelSignIn(),
+    enterAgentAccountSignInCode: takes([signInCodeSchema], async (code) =>
+      accounts.enterSignInCode(code),
+    ),
     renameAgentAccount: takes(
       [accountProviderSchema, accountIdSchema, accountLabelSchema],
       (provider, id, label) => accounts.rename(provider, id, label),
