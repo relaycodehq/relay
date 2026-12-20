@@ -2,10 +2,12 @@ import RelayRemote
 import SwiftUI
 
 /// What the line says for a status, or nil when it stays quiet. `tailnet`: the computer has an
-/// address on Tailscale, which this phone can't see is on, so it says to check.
-func connectionText(_ status: RemoteStatus, name: String, tailnet: Bool) -> String? {
+/// address on Tailscale, which this phone can't see is on, so it says to check. `slow`: the first
+/// attempt is taking a while.
+func connectionText(_ status: RemoteStatus, name: String, tailnet: Bool, slow: Bool = false) -> String? {
     switch status.state {
     case .online: return nil
+    case .connecting where slow && tailnet: return "Still connecting to \(name)… Is Tailscale on here?"
     case .connecting: return "Connecting to \(name)…"
     case .denied: return status.detail ?? "\(name) turned this phone away."
     case .offline:
@@ -44,6 +46,7 @@ struct ConnectionLine: View {
     /// Each retry passes through Connecting; once an attempt failed, the line keeps saying what
     /// failed until the computer is reached, so it doesn't flicker.
     @State private var failure: RemoteStatus?
+    @State private var slow = false
     @State private var pairing = false
 
     var body: some View {
@@ -52,7 +55,7 @@ struct ConnectionLine: View {
         let tailnet = connection.computer?.hosts.contains { Routes.kind($0) == .tailscale } == true
         let name = connection.computer?.name ?? "your computer"
         Group {
-            if let text = connectionText(status, name: name, tailnet: tailnet) {
+            if let text = connectionText(status, name: name, tailnet: tailnet, slow: slow) {
                 HStack(spacing: 8) {
                     Circle()
                         .fill(status.state == .denied ? colors.destructive : colors.muted)
@@ -88,6 +91,12 @@ struct ConnectionLine: View {
             case .online, .denied: failure = nil
             case .connecting: break
             }
+        }
+        .task(id: live) {
+            slow = false
+            guard live.state == .connecting else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { slow = true }
         }
         .fullScreenCover(isPresented: $pairing) { PairingView() }
     }

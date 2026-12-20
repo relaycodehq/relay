@@ -44,10 +44,18 @@ enum class Unreached {
     Waiting,
 }
 
-/** What the line says for a status, or null when it stays quiet. */
-fun connectionText(status: RemoteStatus, name: String, always: Boolean = false, unreached: Unreached = Unreached.Waiting): String? =
+/** What the line says for a status, or null when it stays quiet. [slow]: the first attempt is taking a while. */
+fun connectionText(
+    status: RemoteStatus,
+    name: String,
+    always: Boolean = false,
+    unreached: Unreached = Unreached.Waiting,
+    slow: Boolean = false,
+): String? =
     when (status.state) {
         LinkState.Online -> if (always) "$name · connected" else null
+        LinkState.Connecting if slow && unreached == Unreached.TailscaleOff ->
+            "Still connecting to $name. Tailscale is off on this phone."
         LinkState.Connecting -> "Connecting to $name…"
         LinkState.Denied -> status.detail ?: "$name turned this phone away."
         LinkState.Offline if status.phoneOffline -> "This phone has no network. Reconnects to $name once it's back."
@@ -79,27 +87,38 @@ fun ConnectionLine(remote: Remote, modifier: Modifier = Modifier, always: Boolea
     // Each retry passes through Connecting; once an attempt failed, the line keeps saying what
     // failed (and keeps its button still) until the computer is reached.
     var failure by remember { mutableStateOf<RemoteStatus?>(null) }
+    var slow by remember { mutableStateOf(false) }
     LaunchedEffect(live) {
+        slow = false
         when (live.state) {
             LinkState.Offline -> failure = live
             LinkState.Online, LinkState.Denied -> failure = null
-            LinkState.Connecting -> {}
+            LinkState.Connecting -> {
+                delay(SLOW_MS)
+                slow = true
+            }
         }
     }
     val status = if (live.state == LinkState.Connecting) failure ?: live else live
-    val unreached = if (status.state == LinkState.Offline) rememberUnreached(remote) else Unreached.Waiting
-    val text = connectionText(status, computerName(remote), always, unreached) ?: return
+    val unreached = if (status.state == LinkState.Offline || slow) rememberUnreached(remote) else Unreached.Waiting
+    // With Tailscale on, what failed without it says nothing about the attempt that follows.
+    var tailscaleWasOff by remember { mutableStateOf(false) }
+    LaunchedEffect(unreached) {
+        if (tailscaleWasOff && unreached == Unreached.Waiting) failure = null
+        tailscaleWasOff = unreached == Unreached.TailscaleOff
+    }
+    val text = connectionText(status, computerName(remote), always, unreached, slow) ?: return
     val context = LocalContext.current
     val nav = LocalNavigator.current
     var asked by remember { mutableStateOf(false) }
     val action: Pair<String, () -> Unit>? = when {
-        status.state != LinkState.Offline -> null
         // Nothing to try until the phone has a network; the link tries by itself then.
         status.phoneOffline -> null
         unreached == Unreached.TailscaleOff -> "Turn on" to {
             asked = true
             Tailscale.connect(context)
         }
+        status.state != LinkState.Offline -> null
         unreached == Unreached.NoTailscale -> "Scan code again" to { nav.push(Route.Pair()) }
         // Tailscale is up: don't make them sit out the backoff once the computer's awake again.
         else -> "Try now" to { remote.wake() }
@@ -138,7 +157,7 @@ fun ConnectionLine(remote: Remote, modifier: Modifier = Modifier, always: Boolea
     }
 }
 
-/** Why the active computer stays out of reach, as far as the phone can tell; retries the moment a VPN comes up. */
+/** Why the active computer stays out of reach, as far as the phone can tell. The client dials again by itself when a VPN comes up. */
 @Composable
 private fun rememberUnreached(remote: Remote): Unreached {
     val context = LocalContext.current
@@ -147,16 +166,12 @@ private fun rememberUnreached(remote: Remote): Unreached {
     val onTailnet = computers.find { it.id == active }?.tailscale == true
     val installed = remember { Tailscale.installed(context) }
     val vpn = rememberVpnUp()
-    // Tailscale takes a moment to route once it's up, so a second try follows the first.
-    LaunchedEffect(vpn) {
-        if (!vpn) return@LaunchedEffect
-        remote.wake()
-        delay(2_000)
-        remote.wake()
-    }
     return when {
         !onTailnet || !installed -> Unreached.NoTailscale
         !vpn -> Unreached.TailscaleOff
         else -> Unreached.Waiting
     }
 }
+
+/** How long a first attempt goes before the line says what may be in its way. */
+private const val SLOW_MS = 3_000L
