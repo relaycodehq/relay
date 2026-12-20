@@ -35,7 +35,14 @@ final class Connection {
     private(set) var readings = UsageReadings()
     /// Kept across computer switches: an unanswered tap's key must go again to the same computer.
     private(set) var resetAttempts = ResetAttempts()
+    /// By `usageKey`: an agent's, or one of its accounts'.
     var usage: [String: ProviderUsage] { readings.usage }
+    /// The accounts each agent can run on; nil until listed, and on computers before `Bridge.accounts`.
+    var accounts: AgentAccounts?
+    /// Account picks waiting for the computer to say the same, by thread ("" for new threads) and agent.
+    var accountPicks: [String: [String: AccountPick]] = [:]
+    /// Why the last account pick didn't stick, by thread ("" for new threads).
+    var accountErrors: [String: String] = [:]
     /// The agents' own commands, by project and agent.
     private var commandLists: [String: [ProviderCommand]] = [:]
     /// Agents' pages, by computer, thread, page set and page.
@@ -82,7 +89,7 @@ final class Connection {
     @ObservationIgnored let notices = ThreadNotices()
     @ObservationIgnored var caching: Task<Void, Never>?
 
-    private var client: RemoteClient?
+    private(set) var client: RemoteClient?
     /// The outbox's way to the computer: this connection, or one that refuses while there's none.
     var outboxLink: ClientOutboxLink { ClientOutboxLink(client) }
     private var listening: Task<Void, Never>?
@@ -204,6 +211,9 @@ final class Connection {
         catalogs = [:]
         commandLists = [:]
         readings = UsageReadings()
+        accounts = nil
+        accountPicks = [:]
+        accountErrors = [:]
         newThread = nil
         listedModels = []
         askedNewThread = false
@@ -469,13 +479,15 @@ final class Connection {
         return rootId.map { sideConversation(thread.messages, root: $0) } ?? mainMessages(thread.messages)
     }
 
-    /// Asks the agent's plan limits again; `force` past the desktop's copy.
-    func loadUsage(_ provider: String, force: Bool = false) async {
+    /// Asks the agent's plan limits again; `force` past the desktop's copy. Without `account`,
+    /// the usual sign-in's.
+    func loadUsage(_ provider: String, account: String? = nil, force: Bool = false) async {
         guard reportsUsage(provider), let client, status.state == .online else { return }
-        let token = readings.begin(provider)
+        let key = usageKey(provider, account)
+        let token = readings.begin(key)
         var reported: ProviderUsage?
         do {
-            reported = try await client.providerUsage(provider, force: force)
+            reported = try await client.providerUsage(provider, force: force, account: account)
         } catch is CancellationError {
             return
         } catch {
@@ -484,7 +496,7 @@ final class Connection {
         // Only while the same connection is still online and the task wasn't cancelled:
         // a disconnect or computer switch isn't a failure of the current computer's limits.
         guard !Task.isCancelled, self.client === client, status.state == .online else { return }
-        readings.record(provider, reported, token: token)
+        readings.record(key, reported, token: token)
     }
 
     /// Whether a saved Codex reset can be spent on the computer from here.
@@ -498,14 +510,19 @@ final class Connection {
         let result = try await client.redeemCodexReset(attempt)
         resetAttempts.answered(computer, attempt, outcome: result.outcome)
         if self.client === client {
-            let token = readings.begin("codex")
-            readings.record("codex", result.usage, token: token)
+            // Meters read the usual sign-in's limits under its own key once the accounts are listed.
+            for key in ["codex", usageKey("codex", "default")] {
+                let token = readings.begin(key)
+                readings.record(key, result.usage, token: token)
+            }
         }
         return result.outcome
     }
 
     /// Whether the last ask failed and left no plan meters to show.
-    func usageUnavailable(_ provider: String) -> Bool { readings.unavailable(provider) }
+    func usageUnavailable(_ provider: String, account: String? = nil) -> Bool {
+        readings.unavailable(usageKey(provider, account))
+    }
 
     /// Whether the conversation has an answer going: a reply's own, or the thread's.
     func running(_ chatId: String, rootId: String? = nil) -> Bool {
@@ -523,7 +540,7 @@ final class Connection {
         _ text: String, images: [PastedImage] = [], files: [FileAttachment] = [], to chatId: String,
         with picked: ResumeSettings? = nil, steer: Bool = false, rootId: String? = nil, sendAt: Int64? = nil,
         throughDraft: String? = nil, id: String = UUID().uuidString.lowercased(), on computer: String? = nil,
-        compact: Bool? = nil
+        compact: Bool? = nil, startsThread: Bool = false
     ) async throws {
         guard let client, let active else { throw PairingError("Not connected.") }
         guard computer == nil || computer == active else { throw PairingError("The computer changed. Send again on the computer you want.") }
@@ -531,6 +548,7 @@ final class Connection {
         else { throw PairingError("Pick an agent for this thread first.") }
         var send = threadSend(text, images: images, to: chatId, with: settings, steer: steer, rootId: rootId, sendAt: sendAt, id: id)
         send.compact = compact
+        if startsThread { send = startingSend(send) }
         deliver(send, to: chatId, through: client, computer: active, draft: throughDraft, files: files)
     }
 
@@ -618,7 +636,7 @@ final class Connection {
     ) async throws -> String {
         guard let client, let active else { throw PairingError("Not connected.") }
         guard computer == nil || computer == active else { throw PairingError("The computer changed. Send again on the computer you want.") }
-        let send = ProjectChatSend(id: id, body: text, settings: settings, images: images, sendAt: sendAt)
+        let send = startingSend(ProjectChatSend(id: id, body: text, settings: settings, images: images, sendAt: sendAt))
         if let throughDraft {
             // Straight to the computer's composer, so its files go up first.
             let chatId = try await client.sendDraft(key: throughDraft, chatId: nil, try await withFiles(send, files))

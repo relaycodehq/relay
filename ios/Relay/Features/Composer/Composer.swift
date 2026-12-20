@@ -177,6 +177,10 @@ struct Composer: View {
         .animation(.snappy(duration: 0.2), value: menuItems == nil)
         .task(id: commandsWanted) { await loadCommands() }
         .task(id: connection.status.state) { await connection.loadAgentPrefs() }
+        // Once per connection, for the usage meters; the model sheet asks again as it opens.
+        .task(id: "\(connection.status.state):\(connection.takesAccounts)") {
+            if connection.accounts == nil { await connection.loadAccounts() }
+        }
         .onChange(of: picked) { _, items in add(items) }
         .photosPicker(
             isPresented: $library, selection: $picked,
@@ -265,14 +269,17 @@ struct Composer: View {
             if let current = settings {
                 ModelSheet(
                     settings: Binding(get: { settings ?? current }, set: { settings = $0 }), projectId: projectId,
-                    remembered: remembered, context: context, cost: cost, compact: compact
+                    chatId: chatId, remembered: remembered, context: context, cost: cost, compact: compact
                 )
                 .presentationDetents([.medium, .large])
             }
         }
         .sheet(isPresented: $showingUsage) {
             if let provider = settings?.provider {
-                UsagePage(provider: provider, context: context, cost: cost, compact: compact).fitsSheet()
+                UsagePage(
+                    provider: provider, account: connection.shownAccount(chatId, provider), context: context, cost: cost,
+                    compact: compact
+                ).fitsSheet()
             }
         }
         // Names the model rather than its id once the agent's list is in.

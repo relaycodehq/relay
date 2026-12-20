@@ -22,7 +22,8 @@ extension Connection {
     ) throws -> String {
         guard active == computer else { throw PairingError("The computer changed. Send again on the computer you want.") }
         let threadId = UUID().uuidString.lowercased()
-        let send = threadSend(text, images: images, to: threadId, with: settings, steer: false, rootId: nil, sendAt: nil, id: id)
+        let send = startingSend(
+            threadSend(text, images: images, to: threadId, with: settings, steer: false, rootId: nil, sendAt: nil, id: id))
         let thread = ThreadToMake(projectId: projectId, workspace: workspace)
         outbox.deliver(outboxLink, computer: computer, chatId: threadId, send, files: files, make: thread)
         return threadId

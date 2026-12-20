@@ -441,8 +441,9 @@ public func threadCost(_ messages: [ChatMessage]) -> ThreadCost? {
 
 public extension RemoteClient {
     /// The agent's plan limits; `force` asks the agent again rather than the desktop's copy.
-    func providerUsage(_ provider: String, force: Bool) async throws -> ProviderUsage {
-        try await desktop("providerUsage", [.string(provider), .bool(force)]).decode()
+    /// Without `account`, the usual sign-in's.
+    func providerUsage(_ provider: String, force: Bool, account: String? = nil) async throws -> ProviderUsage {
+        try await desktop("providerUsage", [.string(provider), .bool(force), account.map { .string($0) }]).decode()
     }
 
     /// Spends one of the usual Codex sign-in's saved resets; from `Bridge.codexReset`.

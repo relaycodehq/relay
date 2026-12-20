@@ -105,7 +105,7 @@ private val resetAttempts = ResetAttempts()
 
 /** The agent's plan usage, looked up now and every few minutes while the app is in the foreground. */
 @Composable
-fun rememberUsage(remote: Remote, provider: String): UsageState {
+fun rememberUsage(remote: Remote, provider: String, account: String? = null): UsageState {
     val computer by remote.active.collectAsStateWithLifecycle()
     val client by remote.client.collectAsStateWithLifecycle()
     val status by remote.status.collectAsStateWithLifecycle()
@@ -113,20 +113,22 @@ fun rememberUsage(remote: Remote, provider: String): UsageState {
         connected.credentials?.key?.let { UsageConnection(it, connected) }
     }
     val online = status.state == LinkState.Online
-    var reading by remember(computer, connection, provider) { mutableStateOf(usageReadings[computer, provider]) }
+    // Each account's limits are kept apart.
+    val slot = account?.let { "$provider:$it" } ?: provider
+    var reading by remember(computer, connection, slot) { mutableStateOf(usageReadings[computer, slot]) }
     val scope = rememberCoroutineScope()
     fun current(source: UsageConnection<RemoteClient>) =
         source.matches(remote.active.value, remote.client.value) && remote.status.value.state == LinkState.Online
 
     suspend fun load(force: Boolean) {
         if (connection == null || connection.computer != computer || !online || !reportsUsage(provider)) return
-        val result = usageReadings.read(connection, provider, ::current) { it.providerUsage(provider, force) }
+        val result = usageReadings.read(connection, slot, ::current) { it.providerUsage(provider, force, account) }
         if (result != null && current(connection)) reading = result
     }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Not with the phone in a pocket: relay-watch keeps the app alive there.
-    LaunchedEffect(computer, connection, provider, online, lifecycle) {
+    LaunchedEffect(computer, connection, slot, online, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 load(false)
@@ -135,7 +137,9 @@ fun rememberUsage(remote: Remote, provider: String): UsageState {
         }
     }
     val overview by remote.overview.collectAsStateWithLifecycle()
-    val spendsResets = provider == "codex" && online && (overview?.bridge ?: 0) >= Bridge.CODEX_RESET
+    // The saved resets spent from here are the usual sign-in's.
+    val usualAccount = account == null || account == "default"
+    val spendsResets = provider == "codex" && usualAccount && online && (overview?.bridge ?: 0) >= Bridge.CODEX_RESET
     val resetAction = connection?.takeIf { spendsResets && it.computer == computer }?.let { source ->
         ResetAction(
             waiting = { resetAttempts.waiting(source.computer) },
@@ -143,13 +147,13 @@ fun rememberUsage(remote: Remote, provider: String): UsageState {
                 val attempt = resetAttempts.next(source.computer, resets)
                 val result = source.client.redeemCodexReset(attempt)
                 resetAttempts.answered(source.computer, attempt, result.outcome)
-                usageReadings.put(source.computer, provider, result.usage)
+                usageReadings.put(source.computer, slot, result.usage)
                 if (current(source)) reading = UsageReading(result.usage)
                 result.outcome
             },
         )
     }
-    val shown = reading ?: usageReadings[computer, provider]
+    val shown = reading ?: usageReadings[computer, slot]
     return UsageState(
         shown?.usage, { force -> scope.launch { load(force) } },
         unavailable = shown?.unavailable == true, resetAction = resetAction,

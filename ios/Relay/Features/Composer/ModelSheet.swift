@@ -8,6 +8,8 @@ struct ModelSheet: View {
     @Binding var settings: ResumeSettings
     /// Where the agent's defaults come from; they differ per project.
     let projectId: String?
+    /// The thread whose account it picks; nil picks the one new threads start on.
+    var chatId: String?
     /// A new thread moves to the model each agent last ran with; a thread's
     /// composer to the agent's Default.
     var remembered: NewThreadModels?
@@ -23,6 +25,8 @@ struct ModelSheet: View {
     @State private var error: String?
 
     private var provider: String { settings.provider }
+    private var account: String? { connection.shownAccount(chatId, provider) }
+    private var accountLabel: String { connection.accounts?.of(provider).first { $0.id == account }?.label ?? "" }
     private var model: AgentModel? { listedModel(provider, list, settings.choice.model) }
     private var fallback: String? { defaults.flatMap { $0.model.isEmpty ? nil : $0.model } }
     /// On Default, the effort goes to whichever model the agent falls back to.
@@ -43,13 +47,25 @@ struct ModelSheet: View {
                     }
                     if UsageBars.shows(provider, context, cost) {
                         NavigationLink {
-                            UsagePage(provider: provider, context: context, cost: cost, compact: compact)
+                            UsagePage(provider: provider, account: account, context: context, cost: cost, compact: compact)
                         } label: {
-                            UsageBars(provider: provider, context: context, cost: cost)
+                            UsageBars(provider: provider, account: account, context: context, cost: cost)
                         }
                     }
                 }
                 .cardRow()
+                if connection.offersAccounts(provider) {
+                    Section {
+                        NavigationLink {
+                            AccountPage(chatId: chatId, provider: provider)
+                        } label: {
+                            LabeledContent("Account", value: accountLabel)
+                        }
+                    } footer: {
+                        if let error = connection.accountError(chatId) { Text(error).foregroundStyle(.red) }
+                    }
+                    .cardRow()
+                }
                 Section {
                     NavigationLink {
                         PermissionsPage(
@@ -104,7 +120,9 @@ struct ModelSheet: View {
         }
         .presentationBackground(colors.background)
         .task(id: provider) { await load() }
-        .task(id: provider) { await connection.loadUsage(provider) }
+        .task(id: "\(provider):\(account ?? "")") { await connection.loadUsage(provider, account: account) }
+        // Signed in or out on the computer since the composer asked.
+        .task { await connection.loadAccounts() }
         // Settings → Agents may have changed since the composer asked.
         .task { await connection.loadAgentPrefs(fresh: true) }
     }

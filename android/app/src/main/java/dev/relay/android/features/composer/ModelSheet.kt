@@ -66,6 +66,7 @@ internal fun ModelSheet(
     actions: ModelSheetActions,
     onDismiss: () -> Unit,
     start: ModelSheetPage = ModelSheetPage.Models,
+    accounts: ThreadAccounts? = null,
 ) {
     val provider = settings.provider
     var page by remember { mutableStateOf(start) }
@@ -100,6 +101,7 @@ internal fun ModelSheet(
                     modifier = Modifier.onSizeChanged { modelsHeight = it.height },
                     toggles = modelToggles(settings, list, result?.fallback, actions.settings),
                     error = result?.error,
+                    below = { if (accounts?.offers(provider) == true) AccountRows(client, provider, accounts) },
                 )
                 ModelSheetPage.Effort -> EffortPage(
                     rows?.find { it.id == chosen }?.levels, settings.choice.reasoningEffort,

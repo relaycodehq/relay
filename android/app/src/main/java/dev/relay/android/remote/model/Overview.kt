@@ -82,6 +82,8 @@ data class RemoteChatSummary(
     val limitResume: LimitResume? = null,
     /** Moves whenever the thread's notes do; fetch them again then. From Bridge.NOTES. */
     val notesMark: String? = null,
+    /** The account each agent runs on here, where it pinned one. From Bridge.ACCOUNTS. */
+    val accounts: Map<String, String>? = null,
 )
 
 /** `{kind:"task", id, description, since, agent?} | {kind:"wakeup", id, prompt, recurring, at?}`, flattened. */

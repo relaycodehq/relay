@@ -35,6 +35,7 @@ internal fun ComposerSheetHost(
     context: ContextUsage?,
     cost: ThreadCost?,
     onCompact: (suspend () -> Unit)?,
+    accounts: ThreadAccounts?,
 ) {
     val provider = settings.provider
     val close = { onOpen(null) }
@@ -58,6 +59,7 @@ internal fun ComposerSheetHost(
             ),
             onDismiss = close,
             start = if (open == ComposerSheetKind.Effort) ModelSheetPage.Effort else ModelSheetPage.Models,
+            accounts = accounts,
         )
         ComposerSheetKind.Mode -> PermissionsSheet(settings, readOnly, onSettings, close)
         ComposerSheetKind.Add -> AddSheet(attach, commands, close, options = { options(null) })

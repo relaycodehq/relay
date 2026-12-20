@@ -50,6 +50,8 @@ public enum Bridge {
     public static let phoneThreadId = 45
     /// Phones may spend one of a Codex account's saved resets (`redeemCodexReset`).
     public static let codexReset = 46
+    /// Phones list the agent accounts and pick a thread's and the one new threads start on; threads say theirs (`accounts`).
+    public static let accounts = 48
 
     /// The desktop counts as outdated below this.
     public static let oldestCurrent = 22

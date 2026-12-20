@@ -1,5 +1,6 @@
 package dev.relay.android.features.composer
 
+import dev.relay.android.features.composer.logic.AgentAccounts
 import dev.relay.android.features.composer.logic.AgentDefaults
 import dev.relay.android.features.composer.logic.CodexResetResult
 import dev.relay.android.features.composer.logic.ResetAttempt
@@ -41,8 +42,22 @@ suspend fun RemoteClient.agentDefaults(projectId: String, provider: String): Age
 suspend fun RemoteClient.projectCommands(projectId: String, provider: String): List<ProviderCommand> =
     desktop("projectCommands", listOf(p(projectId), p(provider))).to()
 
-suspend fun RemoteClient.providerUsage(provider: String, force: Boolean): ProviderUsage =
-    desktop("providerUsage", listOf(p(provider), JsonPrimitive(force))).to()
+/** [account] is the usual sign-in when left out. */
+suspend fun RemoteClient.providerUsage(provider: String, force: Boolean, account: String? = null): ProviderUsage =
+    desktop("providerUsage", listOfNotNull(p(provider), JsonPrimitive(force), p(account))).to()
+
+/** From Bridge.ACCOUNTS. */
+suspend fun RemoteClient.agentAccounts(): AgentAccounts = desktop("agentAccounts").to()
+
+/** Runs the thread's [provider] on [account] from its next turn; from Bridge.ACCOUNTS. */
+suspend fun RemoteClient.setThreadAccount(chatId: String, provider: String, account: String) {
+    desktop("setThreadAccount", listOf(p(chatId), p(provider), p(account)))
+}
+
+/** The account new threads start on, here and on the computer; from Bridge.ACCOUNTS. */
+suspend fun RemoteClient.useAgentAccount(provider: String, account: String) {
+    desktop("useAgentAccount", listOf(p(provider), p(account)))
+}
 
 /** Spends one of the usual Codex sign-in's saved resets; from Bridge.CODEX_RESET. */
 suspend fun RemoteClient.redeemCodexReset(attempt: ResetAttempt): CodexResetResult =

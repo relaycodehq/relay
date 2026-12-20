@@ -129,6 +129,8 @@ fun Composer(
     state.setSettings = picks::pick
     state.confirmSwitch = ::confirmSwitch
 
+    val accounts = rememberThreadAccounts(remote, AccountTarget.Thread(chatId, summary?.accounts.orEmpty()))
+
     val using = settings ?: return
     if (projectId == null) return
     ComposerCore(
@@ -145,6 +147,7 @@ fun Composer(
         cost = chat?.cost ?: threadCost(all),
         draftKey = draftKey,
         settingsUp = settingsUp,
+        accounts = accounts,
         onStop = {
             scope.launch {
                 runCatching { client?.cancelChat(chatId) ?: error("Not connected") }

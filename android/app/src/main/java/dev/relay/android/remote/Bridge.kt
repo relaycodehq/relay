@@ -29,6 +29,8 @@ object Bridge {
     const val PHONE_THREAD_ID = 45
     /** Phones may spend one of a Codex account's saved resets (`redeemCodexReset`). */
     const val CODEX_RESET = 46
+    /** Phones list the agent accounts and pick a thread's and the one new threads start on; threads say theirs (`accounts`). */
+    const val ACCOUNTS = 48
     const val DEFAULT_PORT = 47821
 
     const val RECIPIENT = 11
@@ -89,7 +91,7 @@ object Bridge {
         "projectChatQueuedImages", "threadNotes", "tickThreadNote", "removeThreadNote", "agentModels", "agentDefaults", "aiSettings", "newThreadAgent",
         "saveNewThreadAgent", "newThreadModels", "saveNewThreadModel", "newThreadRuntimeMode",
         "saveNewThreadRuntimeMode", "projectWorktree",
-        "projectCommands", "providerUsage", "projectWorkingTree", "projectGitAction", "projectCiStatus",
+        "projectCommands", "providerUsage", "agentAccounts", "setThreadAccount", "useAgentAccount", "projectWorkingTree", "projectGitAction", "projectCiStatus",
         "projectMergePlan", "projectMergeBranch", "projectCommitMessage", "projectBranches",
         "projectChangeBranch", "projectChatWorkOn", "projectHistory", "projectCommit", "projectFiles", "projectFile",
         "projectTasks", "stopProjectTask", "restartProjectTask",

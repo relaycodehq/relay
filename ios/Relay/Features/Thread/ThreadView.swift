@@ -158,6 +158,7 @@ struct ThreadView: View {
         .overlay(alignment: .bottomTrailing) {
             UsageBubble(
                 provider: settings.wrappedValue?.provider,
+                account: settings.wrappedValue.flatMap { connection.shownAccount(chatId, $0.provider) },
                 model: settings.wrappedValue?.choice.model, context: context,
                 cost: thread.flatMap { $0.cost ?? threadCost($0.messages) },
                 compact: { try await connection.compact(chatId, rootId: rootId) }

@@ -18,20 +18,25 @@ private func contextPace(_ used: Double) -> UsageMeter.Pace { used >= 90 ? .hot 
 
 extension View {
     /// Asks the agent's plan limits now and every few minutes while the app is in front.
-    func pollsUsage(_ provider: String?) -> some View { modifier(PollsUsage(provider: provider)) }
+    /// Without `account`, the usual sign-in's.
+    func pollsUsage(_ provider: String?, account: String? = nil) -> some View {
+        modifier(PollsUsage(provider: provider, account: account))
+    }
 
     /// The plan's limits as rings in the toolbar, opening the usage page.
     func usageToolbar(
-        provider: String?, model: String? = nil, context: ContextUsage? = nil, cost: ThreadCost? = nil,
+        provider: String?, account: String? = nil, model: String? = nil, context: ContextUsage? = nil, cost: ThreadCost? = nil,
         compact: (() async throws -> Void)? = nil
     ) -> some View {
-        modifier(UsageToolbar(provider: provider, model: model, context: context, cost: cost, compact: compact))
+        modifier(UsageToolbar(provider: provider, account: account, model: model, context: context, cost: cost, compact: compact))
     }
 }
 
 /// The rings in a glass bubble of their own, for a thread, whose bar wants the room for its title.
 struct UsageBubble: View {
     let provider: String?
+    /// The thread's account, whose limits these are.
+    var account: String?
     /// The picked model's id, scoping the rings to the pool it draws on.
     let model: String?
     let context: ContextUsage?
@@ -42,18 +47,18 @@ struct UsageBubble: View {
     var body: some View {
         if let provider, reportsUsage(provider) {
             Button { open = true } label: {
-                UsageRings(provider: provider, model: model)
+                UsageRings(provider: provider, account: account, model: model)
                     .frame(width: 44, height: 44)
                     .contentShape(.circle)
             }
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel("\(agentName(provider)) usage")
-            .pollsUsage(provider)
+            .pollsUsage(provider, account: account)
             .sheet(isPresented: $open) {
                 // A plain sheet: zoomed out of a floating glass view, it left a ghost of the
                 // bubble over the sheet and blew the rings up on the way back.
-                UsagePage(provider: provider, context: context, cost: cost, compact: compact).fitsSheet()
+                UsagePage(provider: provider, account: account, context: context, cost: cost, compact: compact).fitsSheet()
             }
         }
     }
@@ -61,6 +66,7 @@ struct UsageBubble: View {
 
 private struct UsageToolbar: ViewModifier {
     let provider: String?
+    let account: String?
     let model: String?
     let context: ContextUsage?
     let cost: ThreadCost?
@@ -73,17 +79,17 @@ private struct UsageToolbar: ViewModifier {
             .toolbar {
                 if let provider, reportsUsage(provider) {
                     ToolbarItem(placement: .primaryAction) {
-                        Button { open = true } label: { UsageRings(provider: provider, model: model) }
+                        Button { open = true } label: { UsageRings(provider: provider, account: account, model: model) }
                     }
                     // The sheet grows out of the button's glass and shrinks back into it.
                     .matchedTransitionSource(id: "usage", in: transition)
                 }
             }
-            .pollsUsage(provider.flatMap { reportsUsage($0) ? $0 : nil })
+            .pollsUsage(provider.flatMap { reportsUsage($0) ? $0 : nil }, account: account)
             .sheet(isPresented: $open) {
                 if let provider {
                     NavigationStack {
-                        UsagePage(provider: provider, context: context, cost: cost, compact: compact).fitsSheet()
+                        UsagePage(provider: provider, account: account, context: context, cost: cost, compact: compact).fitsSheet()
                     }
                     .navigationTransition(.zoom(sourceID: "usage", in: transition))
                 }
@@ -93,14 +99,15 @@ private struct UsageToolbar: ViewModifier {
 
 private struct PollsUsage: ViewModifier {
     let provider: String?
+    let account: String?
     @Environment(Connection.self) private var connection
     @Environment(\.scenePhase) private var phase
 
     func body(content: Content) -> some View {
-        content.task(id: "\(provider ?? ""):\(phase == .active):\(connection.status.state == .online)") {
+        content.task(id: "\(provider ?? ""):\(account ?? ""):\(phase == .active):\(connection.status.state == .online)") {
             guard let provider, phase == .active else { return }
             while !Task.isCancelled {
-                await connection.loadUsage(provider)
+                await connection.loadUsage(provider, account: account)
                 try? await Task.sleep(for: .seconds(180))
             }
         }
@@ -112,12 +119,13 @@ private struct PollsUsage: ViewModifier {
 /// without plan limits.
 struct UsageRings: View {
     let provider: String
+    var account: String?
     let model: String?
     @Environment(Connection.self) private var connection
     @Environment(\.colors) private var colors
 
     var body: some View {
-        let meters = ringMeters(connection.usage[provider], model: model, now: nowMs())
+        let meters = ringMeters(connection.usage[usageKey(provider, account)], model: model, now: nowMs())
         ZStack {
             ForEach(0..<max(1, meters.count), id: \.self) { i in
                 let inset = CGFloat(i) * 4
@@ -145,6 +153,7 @@ struct UsageRings: View {
 /// and what the thread billed, which stays beside the limits.
 struct UsageBars: View {
     let provider: String
+    var account: String?
     let context: ContextUsage?
     let cost: ThreadCost?
     @Environment(Connection.self) private var connection
@@ -166,7 +175,7 @@ struct UsageBars: View {
     var body: some View {
         let used = contextPercent(context)
         let limits = reportsUsage(provider)
-        let meters = limits ? usageMeters(connection.usage[provider], now: nowMs()) : []
+        let meters = limits ? usageMeters(connection.usage[usageKey(provider, account)], now: nowMs()) : []
         // Like the desktop, the price stays beside the limits: OpenCode prices an
         // answer from a model outside its Go plan, and its limits can be unavailable.
         let spent = cost
@@ -288,6 +297,7 @@ private struct FitsSheet: ViewModifier {
 
 struct UsagePage: View {
     let provider: String
+    var account: String?
     let context: ContextUsage?
     let cost: ThreadCost?
     /// Compacts the conversation; nil where there's none to compact.
@@ -299,7 +309,7 @@ struct UsagePage: View {
     @State private var error: String?
 
     var body: some View {
-        let usage = connection.usage[provider]
+        let usage = connection.usage[usageKey(provider, account)]
         let meters = usageMeters(usage, now: nowMs())
         Form {
             if let context {
@@ -340,7 +350,7 @@ struct UsagePage: View {
             Section {
                 if !reportsUsage(provider) {
                     Text("\(agentName(provider)) doesn't report plan limits.").foregroundStyle(colors.muted)
-                } else if connection.usageUnavailable(provider) {
+                } else if connection.usageUnavailable(provider, account: account) {
                     Text("Couldn't read \(agentName(provider))'s plan limits.").foregroundStyle(colors.muted)
                 } else if usage == nil {
                     Spinner(size: 20).frame(maxWidth: .infinity)
@@ -350,7 +360,7 @@ struct UsagePage: View {
                     ForEach(meters, id: \.label) { meterRow($0) }
                 }
                 if reportsUsage(provider) {
-                    Button("Check Again") { Task { await connection.loadUsage(provider, force: true) } }
+                    Button("Check Again") { Task { await connection.loadUsage(provider, account: account, force: true) } }
                         .foregroundStyle(colors.accent)
                 }
             } header: {
@@ -373,7 +383,7 @@ struct UsagePage: View {
         .presentationBackground(colors.background)
         .navigationTitle("\(agentName(provider)) usage")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await connection.loadUsage(provider) }
+        .task(id: account) { await connection.loadUsage(provider, account: account) }
     }
 
     private func contextRow(_ context: ContextUsage) -> some View {

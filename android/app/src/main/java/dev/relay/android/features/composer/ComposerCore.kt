@@ -114,6 +114,8 @@ internal fun ComposerCore(
     settingsUp: Boolean = false,
     /** Over the message box, inside the dock. */
     above: @Composable ColumnScope.() -> Unit = {},
+    /** The accounts the model sheet picks between; null offers none. */
+    accounts: ThreadAccounts? = null,
 ) {
     val c = RelayTheme.colors
     val appContext = LocalContext.current
@@ -168,7 +170,7 @@ internal fun ComposerCore(
     val catalogs = lists.models
     val modelLabel = if (settings.choice.model.isNotEmpty()) modelName(provider, catalogs[provider], settings.choice.model) else "Default"
 
-    val usage = rememberUsage(remote, provider)
+    val usage = rememberUsage(remote, provider, accounts?.of(provider))
     val usageModel = settings.choice.model.takeIf { it.isNotEmpty() }?.let { "$it $modelLabel" }
     val wantsCommands = wantsCommandsStart.containsMatchIn(text) || wantsCommandsSkill.containsMatchIn(text)
     val commands = rememberProviderCommands(client, online, connection, projectId, provider, wantsCommands)
@@ -515,6 +517,7 @@ internal fun ComposerCore(
                     if (result is RunResult.Failed) error = result.message
                 }
             },
+            accounts = accounts,
         )
     }
 }

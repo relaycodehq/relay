@@ -93,6 +93,8 @@ public struct RemoteChatSummary: Codable, Sendable, Equatable, Identifiable {
     public var limitResume: LimitResume?
     /// Moves whenever the thread's notes do; fetch them again then. From `Bridge.notes`.
     public var notesMark: String?
+    /// The account each agent runs on here, where it pinned one. From `Bridge.accounts`.
+    public var accounts: [String: String]?
 }
 
 /// `{kind:"task", id, description, since, agent?} | {kind:"wakeup", id, prompt, recurring, at?}`, flattened.

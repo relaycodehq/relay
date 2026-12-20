@@ -37,6 +37,8 @@ import dev.relay.android.features.composer.logic.newThreadSettings
 import dev.relay.android.features.composer.logic.promptTitle
 import dev.relay.android.features.composer.logic.relayCommand
 import dev.relay.android.features.composer.logic.sameModel
+import dev.relay.android.features.composer.AccountTarget
+import dev.relay.android.features.composer.rememberThreadAccounts
 import dev.relay.android.features.composer.saveNewThreadAgent
 import dev.relay.android.features.composer.saveNewThreadModel
 import dev.relay.android.features.composer.saveNewThreadRuntimeMode
@@ -228,12 +230,18 @@ private fun NewThreadComposer(route: Route.NewThread, remote: Remote, active: St
 
     // A thread made for a scheduled message that then failed to go, used again on the next try.
     var made by remember { mutableStateOf<Pair<String, Made>?>(null) }
-    fun messageOf(out: Composed) = composeSend(
-        out.settings, out.body,
-        id = out.attempt.id,
-        sendAt = out.attempt.sendAt,
-        images = out.images.map { it.pasted() },
-    )
+    val accounts = rememberThreadAccounts(remote, AccountTarget.NewThreads)
+    fun messageOf(out: Composed): ProjectChatSend {
+        val send = composeSend(
+            out.settings, out.body,
+            id = out.attempt.id,
+            sendAt = out.attempt.sendAt,
+            images = out.images.map { it.pasted() },
+        )
+        // Named here too, as the pick may still be on its way to the computer.
+        val account = send.to?.takeIf { it != "message" }?.let(accounts::of)
+        return send.copy(account = account)
+    }
     fun workspaceToSend() = if (chosen == null || chosen.plain == true) null else workspace
 
     // A plain message to a computer that takes a thread id from the phone opens at once,
@@ -360,6 +368,7 @@ private fun NewThreadComposer(route: Route.NewThread, remote: Remote, active: St
             draftKey = draftKey,
             sendTarget = "${picked.orEmpty()}:$workspace",
             remembered = models,
+            accounts = accounts,
             handle = composer,
             autoFocus = start == ComposerStart.Type && (rise.inPlace || settled),
             // Going in it starts where Home's pill stands, so only the way back has a path to travel.
