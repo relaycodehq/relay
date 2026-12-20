@@ -28,6 +28,8 @@ data class RemoteClientOptions(
     val timeoutMs: Long = 15_000,
     /** How long one route gets before the next is tried beside it. */
     val staggerMs: Long = 400,
+    /** How long an attempt no route has answered yet goes before [RemoteClient.wake] starts it over. */
+    val hangingMs: Long = 3_000,
     /** How often a link on a later route looks for an earlier one. */
     val betterRouteMs: Long = 60_000,
     /** Per call for the slow method lists. */
@@ -36,7 +38,7 @@ data class RemoteClientOptions(
     val staleMs: Long = 40_000,
     /** The same in the background, where a desktop from Bridge.BACKGROUND ticks once a minute. */
     val backgroundStaleMs: Long = 150_000,
-    /** Back from the background, how long the desktop gets to answer with a tick before the link counts as dead. */
+    /** Back from the background or on another network, how long the desktop gets to answer with a tick before the link counts as dead. */
     val backProbeMs: Long = 5_000,
     /** The longest wait between tries to reconnect in the background; in front it's 15s. */
     val backgroundRetryMs: Long = 60_000,

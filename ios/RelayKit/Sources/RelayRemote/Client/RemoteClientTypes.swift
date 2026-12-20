@@ -44,12 +44,16 @@ public struct RemoteClientOptions: Sendable {
     public var timeout: Duration = .seconds(15)
     /// How long one route gets before the next is tried beside it.
     public var stagger: Duration = .milliseconds(400)
+    /// How long an attempt no route has answered yet goes before `wake` starts it over.
+    public var hanging: Duration = .seconds(3)
     /// How often a link on a later route looks for an earlier one.
     public var betterRoute: Duration = .seconds(60)
     /// Per call for the slow method lists.
     public var slowTimeout: Duration = .seconds(120)
     /// Silence after which a link counts as dead; the desktop ticks every 15s.
     public var stale: Duration = .seconds(40)
+    /// On another network, how long the desktop gets to answer with a tick before the link counts as dead.
+    public var probe: Duration = .seconds(5)
     /// A route that lost to the current one isn't tried again for this long.
     public var worseCooldown: Duration = .seconds(300)
 

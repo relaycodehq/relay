@@ -73,6 +73,9 @@ internal class Dial(
     private val on: DialHandlers,
 ) {
     var state = DialState.Dialing
+    /** The computer took the connection; what's left is signing in. */
+    var answered = false
+        private set
     private var detached = false
     private var channel: Channel? = null
     private val handshake = ClientHandshake(serverKey)
@@ -83,7 +86,7 @@ internal class Dial(
     val socket: RemoteSocket = owner.sockets.open(
         "ws://${if (':' in host && !host.startsWith("[")) "[$host]" else host}:$port/",
         object : SocketListener {
-            override fun onOpen() = owner.post { if (!detached) socket.send(WireData.Text(handshake.hello)) }
+            override fun onOpen() = owner.post { if (!detached) greet() }
             override fun onMessage(data: WireData) = owner.post { if (!detached) message(data) }
             override fun onClosed() = owner.post { if (!detached) closedHere() }
         },
@@ -109,6 +112,11 @@ internal class Dial(
         state = DialState.Done
         quit()
         on.failed(this, error)
+    }
+
+    private fun greet() {
+        answered = true
+        socket.send(WireData.Text(handshake.hello))
     }
 
     private fun closedHere() {

@@ -90,7 +90,8 @@ The desktop accepts:
 
 ### Reconnect and backoff
 - Delay is `min(15000, 1000·2^retry)` ms. The counter resets when a connection comes online.
-- `wake()` (app returns to foreground) reconnects at once if offline, or if online but nothing was heard for more than `staleMs/2` = 20 s.
+- `wake()` (app returns to foreground) reconnects at once if offline, or if online but nothing was heard for more than `staleMs/2` = 20 s. On the phones it also starts over an attempt that no route has answered in 3 s (`hangingMs`).
+- The phones start over at once, backoff reset, when the phone moves to another network or a VPN comes up: what was dialled over the old one would hang until its timeout. A live link is asked for a tick instead (`background` with `on:false`, bridge 29) and counts as dead without one in 5 s, or 15 s with a call or an upload under way.
 
 ### Better-route probing
 - While on a later route, every 60 s the client dials the earlier hosts beside the live link.

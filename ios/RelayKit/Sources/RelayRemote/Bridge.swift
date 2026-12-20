@@ -34,6 +34,8 @@ public enum Bridge {
     public static let workspaceMoves = 22
     /// Port tunnel frames (Tunnel/) and `sites`.
     public static let tunnel = 23
+    /// Told the phone isn't in the background, a desktop answers with a tick at once.
+    public static let background = 29
     /// A thread's calls say what they did (`actions`) and whether they wrote code; `activityWritten`.
     public static let traceTree = 35
     /// Phones may ask another agent for a second opinion on an answer and send it back.

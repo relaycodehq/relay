@@ -82,6 +82,7 @@ class RemoteClient(
     /** When the app last came back from the background. */
     private var backAt = 0L
     private var attempt = 0
+    private var attemptAt = 0L
     private var betterTimer: Job? = null
     private val worse = HashMap<String, Long>()
     private val wireEvents = ConnectionEvents()
@@ -156,7 +157,9 @@ class RemoteClient(
     /**
      * Reconnects now instead of waiting out the backoff, e.g. back in the
      * foreground. A link quiet for more than half the stale time is likely
-     * dead (Android drops sockets in the background), so it reconnects.
+     * dead (Android drops sockets in the background), so it reconnects. So
+     * does an attempt nothing has answered: it may have been dialled before
+     * the app was frozen, or before the computer woke.
      */
     fun wake() = post {
         val state = _status.value.state
@@ -164,11 +167,9 @@ class RemoteClient(
         // Back from the background, a desktop that ticked once a minute is asked for a tick instead.
         val probing = supports(Bridge.BACKGROUND) && heard < backAt
         val quiet = state == LinkState.Online && !probing && now() - heard > options.staleMs / 2
-        if (state == LinkState.Offline || quiet) {
+        if (state == LinkState.Offline || quiet || attemptHangs()) {
             if (quiet) drop("Connection lost.")
-            retryTimer?.cancel()
-            retry = 0
-            connect()
+            connectNow()
         } else if (state == LinkState.Online) {
             worse.clear()
             tryBetter()
@@ -185,10 +186,7 @@ class RemoteClient(
         networkUp = up
         if (closed || _status.value.state == LinkState.Denied) return@post
         when {
-            up -> if (_status.value.state == LinkState.Offline) {
-                retry = 0
-                connect()
-            }
+            up -> overNewNetwork()
             // A live link stays until it fails: a switch from Wi-Fi to cellular passes through no network.
             _status.value.state != LinkState.Online -> {
                 retryTimer?.cancel()
@@ -197,6 +195,43 @@ class RemoteClient(
                 setStatus(LinkState.Offline, NO_NETWORK, phoneOffline = true)
             }
         }
+    }
+
+    /**
+     * The phone moved to another network without being left with none, a VPN coming up
+     * among them. What was dialled over the old one would hang until its timeout.
+     */
+    fun networkMoved() = post {
+        if (!closed && networkUp) overNewNetwork()
+    }
+
+    private fun overNewNetwork() {
+        when (_status.value.state) {
+            LinkState.Online -> {
+                probe()
+                if (background) return
+                worse.clear()
+                tryBetter()
+            }
+            // A pairing code works once, and the attempt under way may have sent it.
+            LinkState.Connecting -> if (target is RemoteStart.Saved) connectNow()
+            LinkState.Offline -> connectNow()
+            LinkState.Denied -> {}
+        }
+    }
+
+    /**
+     * Asks the desktop for a tick, and counts the link as dead if nothing comes. It answers "not in
+     * the background" with one at once; older desktops don't, so there the watchdog stays as it is.
+     */
+    private fun probe() {
+        val dial = current ?: return
+        if (!supports(Bridge.BACKGROUND)) return
+        sendBackground(false)
+        if (background) sendBackground()
+        // Over a slow link the tick waits its turn behind a big upload or answer.
+        val busy = calls.waiting || uploads > 0
+        watch(dial, if (busy) options.timeoutMs else options.backProbeMs)
     }
 
     /**
@@ -308,8 +343,23 @@ class RemoteClient(
             is RemoteStart.Saved -> Endpoint(t.credentials.hosts, t.credentials.port, t.credentials.key)
         }
 
+    /** Whether the attempt under way has gone a while with no route answering. */
+    private fun attemptHangs(): Boolean {
+        val connecting = _status.value.state == LinkState.Connecting
+        val waited = now() - attemptAt >= options.hangingMs
+        return connecting && waited && !racer.answered && target is RemoteStart.Saved
+    }
+
+    /** Connects without waiting out the backoff, which starts over. */
+    private fun connectNow() {
+        retryTimer?.cancel()
+        retry = 0
+        connect()
+    }
+
     private fun connect() {
         val mine = ++attempt
+        attemptAt = now()
         racer.cancelAll()
         setStatus(LinkState.Connecting)
         val order = Routes.order(endpoint.hosts, routes)
@@ -498,10 +548,10 @@ class RemoteClient(
         }
     }
 
-    private fun sendBackground() {
+    private fun sendBackground(on: Boolean = background) {
         if (supports(Bridge.BACKGROUND)) sendFrame(buildJsonObject {
             put("t", "background")
-            put("on", background)
+            put("on", on)
         })
     }
 

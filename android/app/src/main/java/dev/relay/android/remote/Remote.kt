@@ -294,6 +294,11 @@ class Remote(
         live?.setNetwork(up)
     }
 
+    /** The phone went from one network to another, or a VPN came up or went. */
+    fun networkMoved() = synchronized(backgroundLock) {
+        live?.networkMoved()
+    }
+
     /** Closes the link, pairings kept, and starts no other until [resume]. */
     fun stop() {
         _stopped.value = true

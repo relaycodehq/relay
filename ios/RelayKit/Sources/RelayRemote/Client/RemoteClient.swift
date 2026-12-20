@@ -33,6 +33,7 @@ public actor RemoteClient {
     private var watchdog: Task<Void, Never>?
     private var heard = ContinuousClock.now
     private var attempt = 0
+    private var attemptAt = ContinuousClock.now
     private var betterTimer: Task<Void, Never>?
     private var worse: [String: ContinuousClock.Instant] = [:]
     private var wireEvents = ConnectionEvents()
@@ -113,20 +114,59 @@ public actor RemoteClient {
 
     /// Reconnects now instead of waiting out the backoff, e.g. back in the
     /// foreground. A link quiet for more than half the stale time is likely
-    /// dead (iOS drops sockets in the background), so it reconnects.
+    /// dead (iOS drops sockets in the background), so it reconnects. So does an
+    /// attempt nothing has answered: it may have been dialled before the app was
+    /// suspended, or before the computer woke.
     public func wake() {
         let state = status.state
         guard !closed, state != .denied else { return }
         let quiet = state == .online && ContinuousClock.now - heard > options.stale / 2
-        if state == .offline || quiet {
+        if state == .offline || quiet || attemptHangs {
             if quiet { drop("Connection lost.") }
-            retryTimer?.cancel()
-            retry = 0
-            connect()
+            connectNow()
         } else if state == .online {
             worse = [:]
             tryBetter()
         }
+    }
+
+    /// The phone moved to another network, a VPN coming up among them. What was
+    /// dialled over the old one would hang until its timeout.
+    public func networkMoved() {
+        guard !closed else { return }
+        switch status.state {
+        case .online:
+            probe()
+            worse = [:]
+            tryBetter()
+        // A pairing code works once, and the attempt under way may have sent it.
+        case .connecting: if credentials != nil { connectNow() }
+        case .offline: connectNow()
+        case .denied: break
+        }
+    }
+
+    /// Asks the desktop for a tick, and counts the link as dead if nothing comes. It answers "not in
+    /// the background" with one at once; older desktops don't, so there the watchdog stays as it is.
+    private func probe() {
+        guard let current, supports(Bridge.background) else { return }
+        sendFrame(["t": "background", "on": false])
+        // Over a slow link the tick waits its turn behind a big upload or answer.
+        let busy = !calls.isEmpty || uploads > 0
+        watch(current, for: busy ? options.timeout : options.probe)
+    }
+
+    /// Whether the attempt under way has gone a while with no route answering.
+    private var attemptHangs: Bool {
+        let waited = ContinuousClock.now - attemptAt >= options.hanging
+        return status.state == .connecting && waited && !raceAnswered && credentials != nil
+    }
+
+    /// Connects without waiting out the backoff, which starts over.
+    private func connectNow() {
+        retryTimer?.cancel()
+        retry = 0
+        connect()
     }
 
     /// One bridge call. Throws `RemoteCallError`. Nils go as JSON null.
@@ -238,6 +278,7 @@ public actor RemoteClient {
 
     private func connect() {
         attempt += 1
+        attemptAt = .now
         let mine = attempt
         cancelRaces()
         setStatus(.connecting)
@@ -425,8 +466,13 @@ public actor RemoteClient {
 
     func keepAlive(_ dial: Dial) {
         heard = .now
+        watch(dial, for: options.stale)
+    }
+
+    /// The link counts as dead after `silence` more without a word.
+    private func watch(_ dial: Dial, for silence: Duration) {
         watchdog?.cancel()
-        watchdog = after(options.stale) { client in
+        watchdog = after(silence) { client in
             if client.current === dial { client.lost() }
         }
     }

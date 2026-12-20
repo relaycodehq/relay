@@ -37,6 +37,9 @@ final class Race: @unchecked Sendable {
 extension RemoteClient {
     var racing: Bool { !raceDials.isEmpty }
 
+    /// A route got through to the computer and is signing in.
+    var raceAnswered: Bool { raceDials.values.contains { $0.answered } }
+
     func cancelRaces() {
         for dial in raceDials.values {
             cancel(dial)

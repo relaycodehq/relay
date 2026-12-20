@@ -29,6 +29,8 @@ final class Dial: @unchecked Sendable {
     var channel: Channel?
     var state = DialState.dialing
     var detached = false
+    /// The computer took the connection; what's left is signing in.
+    var answered = false
     var timer: Task<Void, Never>?
     /// iOS held this route back for local network access.
     var blocked = false
@@ -75,7 +77,9 @@ extension RemoteClient {
             self.assumeIsolated { client in
                 guard !dial.detached else { return }
                 switch event {
-                case .open: dial.socket?.send(.text(dial.handshake.hello))
+                case .open:
+                    dial.answered = true
+                    dial.socket?.send(.text(dial.handshake.hello))
                 case .message(let data): client.dialMessage(dial, data)
                 case .blocked: dial.blocked = true
                 case .closed: client.dialClosed(dial)

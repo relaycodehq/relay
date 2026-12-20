@@ -20,6 +20,9 @@ internal class RouteRacer(private val owner: DialOwner, private val staggerMs: L
 
     val dialing: Boolean get() = dials.isNotEmpty()
 
+    /** A route got through to the computer and is signing in. */
+    val answered: Boolean get() = dials.any { it.answered }
+
     fun cancelAll() {
         for (d in dials.toList()) d.cancel()
         dials.clear()

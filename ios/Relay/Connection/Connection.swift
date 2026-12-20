@@ -93,6 +93,7 @@ final class Connection {
     /// The outbox's way to the computer: this connection, or one that refuses while there's none.
     var outboxLink: ClientOutboxLink { ClientOutboxLink(client) }
     private var listening: Task<Void, Never>?
+    @ObservationIgnored private var followingNetwork: Task<Void, Never>?
     /// Projects threads point at that the overview doesn't list yet, and the refetch for them.
     private var missing = MissingProjects()
     private var missingRefetch: Task<Void, Never>?
@@ -119,6 +120,9 @@ final class Connection {
         active = saved.active ?? saved.computers.last?.key
         outbox.onSent = { [weak self] sent in self?.sentFromHere(sent) }
         if let computer { connect(.saved(computer)) }
+        followingNetwork = Task { [weak self] in
+            for await _ in networkMoves() { await self?.client?.networkMoved() }
+        }
     }
 
     /// Back in the foreground: reconnect now if the link went quiet.
