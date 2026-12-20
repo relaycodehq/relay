@@ -4,6 +4,8 @@ import {
   accountProviderSchema,
 } from "../../shared/agent-accounts";
 import { idSchema } from "../../shared/validation";
+import { agentName, agentProviderSchema } from "../../shared/agents";
+import { agentRuntime } from "../agents";
 import { clearProviderUsage } from "../agents/provider-usage";
 import { takes, type ApiContext, type Handlers } from "./context";
 
@@ -17,6 +19,20 @@ export function accountHandlers(ctx: ApiContext) {
       void agentUpdates.check(true).catch(() => {});
   });
   return {
+    signInAgent: takes([agentProviderSchema], async (provider) => {
+      const { signIn } = agentRuntime(provider);
+      if (!signIn)
+        throw new Error(`${agentName(provider)} signs in in a terminal.`);
+      await signIn();
+      return agentUpdates.check(true);
+    }),
+    signOutAgent: takes([agentProviderSchema], async (provider) => {
+      const { signOut } = agentRuntime(provider);
+      if (!signOut)
+        throw new Error(`${agentName(provider)} signs out in a terminal.`);
+      await signOut();
+      return agentUpdates.check(true);
+    }),
     agentAccounts: () => accounts.state(),
     addAgentAccount: takes(
       [accountProviderSchema, accountLabelSchema],

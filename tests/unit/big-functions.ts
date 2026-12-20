@@ -35,7 +35,7 @@ export const bigFunctions: Record<string, number> = {
   "electron/api/projects.ts › projectHandlers": 293,
   "electron/api/review-checkout.ts › reviewCheckoutHandlers": 127,
   "electron/api/reviews.ts › reviewHandlers": 164,
-  "electron/api/settings.ts › settingsHandlers": 312,
+  "electron/api/settings.ts › settingsHandlers": 298,
   "electron/app/menu.ts › setApplicationMenu": 104,
   "electron/app/window.ts › build": 110,
   "electron/checks/detect.ts › detectProject": 98,

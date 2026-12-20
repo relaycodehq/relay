@@ -2,7 +2,6 @@ import { dialog } from "electron";
 import { homedir } from "node:os";
 import { z } from "zod";
 import {
-  agentName,
   agentProviderSchema,
   isAgentProvider,
   agents,
@@ -25,7 +24,7 @@ import {
 import { runtimeModeSchema } from "../../shared/agent-modes";
 import { agentSignedIn } from "../agents/sign-in";
 import { parseVersion } from "../../shared/agent-updates";
-import { agentRuntime, forgetRegistryRuntime } from "../agents";
+import { forgetRegistryRuntime } from "../agents";
 import { acpRegistry } from "../agents/acp";
 import { runExecutable, setLinkedAgents } from "../platform/executables";
 import { gitInfo, gitVersion, setGitPath } from "../git/git";
@@ -327,20 +326,6 @@ export function settingsHandlers(ctx: ApiContext) {
     unlinkSourceControlCli: takes([sourceControlKindSchema], async (kind) => {
       await unlinkCli(store, kind);
       return sourceControl();
-    }),
-    signInAgent: takes([agentProviderSchema], async (provider) => {
-      const { signIn } = agentRuntime(provider);
-      if (!signIn)
-        throw new Error(`${agentName(provider)} signs in in a terminal.`);
-      await signIn();
-      return agentUpdates.check(true);
-    }),
-    signOutAgent: takes([agentProviderSchema], async (provider) => {
-      const { signOut } = agentRuntime(provider);
-      if (!signOut)
-        throw new Error(`${agentName(provider)} signs out in a terminal.`);
-      await signOut();
-      return agentUpdates.check(true);
     }),
     registryListing: takes([z.boolean().optional()], (fresh) =>
       acpRegistry().listing(fresh),
