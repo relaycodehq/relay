@@ -903,3 +903,214 @@ it("moves an owned fork to the requested worktree without moving its original se
     cwd,
   );
 });
+
+function imageReadMessage(id: string, created: number, name: string) {
+  return {
+    type: "assistant",
+    id,
+    agent: "build",
+    model: { providerID: "opencode", id: "big-pickle" },
+    content: [
+      {
+        type: "tool",
+        id: `call_${id}`,
+        name: "read",
+        time: { created, completed: created + 5 },
+        state: {
+          status: "completed",
+          input: { path: name },
+          content: [
+            { type: "text", text: `Image read successfully: ${name}` },
+            {
+              type: "file",
+              mime: "image/png",
+              uri: `data:image/png;base64,${id}`,
+              name,
+            },
+          ],
+        },
+      },
+    ],
+    time: { created, completed: created + 10 },
+  };
+}
+
+it("recovers when resuming an OpenCode session already over the model's 12-image limit", async () => {
+  native.controls.maxImages = 12;
+  native.create("ses_over_limit", { location: { directory: root } });
+  const history = native.messages.get("ses_over_limit")!;
+  for (let i = 1; i <= 13; i++)
+    history.push(imageReadMessage(`msg_img_${i}`, 1000 + i * 100, `shot-${i}.png`));
+  history.push({
+    type: "assistant",
+    id: "msg_prev_err",
+    agent: "build",
+    model: { providerID: "opencode", id: "big-pickle" },
+    content: [],
+    time: { created: 3000 },
+    error: {
+      type: "provider.invalid-request",
+      message:
+        "This request has more images than the limit of 12. Send fewer images and try again.",
+    },
+  });
+  history.push({
+    type: "idle",
+    id: "msg_prev_idle",
+    time: { created: 3010 },
+    outcome: "failed",
+  });
+
+  const onId = vi.fn();
+  const onCommentary = vi.fn();
+  const answer = await openCodeRuntime.run(
+    opts({
+      prompt: "Continue from where the previous response was stopped.",
+      request: "Continue from where the previous response was stopped.",
+      session: { id: "ses_over_limit", key: "thread", onId },
+      onCommentary,
+    }),
+  );
+
+  expect(answer).toBe("Done.");
+  expect(onId).toHaveBeenCalledTimes(1);
+  const trimmedId = onId.mock.calls[0][0] as string;
+  expect(trimmedId).not.toBe("ses_over_limit");
+  expect(onCommentary).toHaveBeenCalledWith(
+    "opencode-image-limit-0",
+    "Omitted 7 older images from OpenCode's history to stay within the model's 12-image limit.",
+  );
+
+  const imported = native.messages.get(trimmedId)!;
+  const userPrompts = imported.filter((m) => m.type === "user");
+  expect(userPrompts).toHaveLength(1);
+  expect(userPrompts[0].text).toBe(
+    "Continue from where the previous response was stopped.",
+  );
+  // Original 13 images trimmed to 6 newest (shot-8..shot-13 kept, shot-1..shot-7 omitted).
+  const remainingFiles = imported.flatMap((m) =>
+    m.type === "assistant"
+      ? m.content.flatMap((p: any) =>
+          p.type === "tool"
+            ? p.state.content.filter((c: any) => c.type === "file")
+            : [],
+        )
+      : [],
+  );
+  expect(remainingFiles.map((f: any) => f.name)).toEqual([
+    "shot-8.png",
+    "shot-9.png",
+    "shot-10.png",
+    "shot-11.png",
+    "shot-12.png",
+    "shot-13.png",
+  ]);
+});
+
+it("recovers mid-turn when OpenCode reads past the image limit and keeps the newly read image", async () => {
+  native.controls.maxImages = 12;
+  native.create("ses_mid_turn", { location: { directory: root } });
+  const history = native.messages.get("ses_mid_turn")!;
+  for (let i = 1; i <= 12; i++)
+    history.push(imageReadMessage(`msg_mid_${i}`, 1000 + i * 100, `shot-${i}.png`));
+
+  setScenario({
+    turnByPrefix: {
+      "Inspect the latest screenshot": [
+        {
+          appendMessage: imageReadMessage("msg_mid_13", 0, "shot-13.png"),
+        },
+        { checkImageLimit: true },
+        say("Unreachable"),
+      ],
+      "Older images were omitted": [say("Recovered mid-turn.")],
+    },
+  });
+
+  const onId = vi.fn();
+  const onCommentary = vi.fn();
+  const answer = await openCodeRuntime.run(
+    opts({
+      prompt: "Inspect the latest screenshot",
+      request: "Inspect the latest screenshot",
+      session: { id: "ses_mid_turn", key: "thread", onId },
+      onCommentary,
+    }),
+  );
+
+  expect(answer).toBe("Recovered mid-turn.");
+  expect(onId).toHaveBeenCalledTimes(1);
+  const trimmedId = onId.mock.calls[0][0] as string;
+  const imported = native.messages.get(trimmedId)!;
+  const remainingFiles = imported.flatMap((m) =>
+    m.type === "assistant"
+      ? m.content.flatMap((p: any) =>
+          p.type === "tool"
+            ? p.state.content.filter((c: any) => c.type === "file")
+            : [],
+        )
+      : [],
+  );
+  expect(remainingFiles.map((f: any) => f.name)).toEqual([
+    "shot-8.png",
+    "shot-9.png",
+    "shot-10.png",
+    "shot-11.png",
+    "shot-12.png",
+    "shot-13.png",
+  ]);
+  expect(onCommentary).toHaveBeenCalledWith(
+    "opencode-image-limit-0",
+    "Omitted 7 older images from OpenCode's history to stay within the model's 12-image limit.",
+  );
+});
+
+it("fails cleanly without looping when the message itself attaches more images than the limit", async () => {
+  native.controls.maxImages = 2;
+  native.create("ses_too_many_attached", { location: { directory: root } });
+  setScenario({ image: true });
+  const img = join(root, "a.png");
+  await writeFile(img, "png-bytes");
+
+  await expect(
+    openCodeRuntime.run(
+      opts({
+        prompt: "Compare these",
+        request: "Compare these",
+        images: [
+          { path: img, mimeType: "image/png" },
+          { path: img, mimeType: "image/png" },
+          { path: img, mimeType: "image/png" },
+        ],
+        session: { id: "ses_too_many_attached", key: "thread", onId: async () => {} },
+      }),
+    ),
+  ).rejects.toThrow(
+    "This model accepts at most 2 images per request, and this message attaches 3.",
+  );
+  expect(
+    native.calls.filter((c) => c.path === "/api/experimental/session/import"),
+  ).toHaveLength(0);
+});
+
+it("does not loop when an image-limit error arrives on a session with no historical images", async () => {
+  native.create("ses_no_images", { location: { directory: root } });
+  setScenario({
+    promptError: {
+      code: -32603,
+      message:
+        "Internal error: This request has more images than the limit of 12. Send fewer images and try again.",
+    },
+  });
+
+  await expect(
+    openCodeRuntime.run(
+      opts({
+        session: { id: "ses_no_images", key: "thread", onId: async () => {} },
+      }),
+    ),
+  ).rejects.toThrow(/more images than the limit of 12/);
+  expect(
+    native.calls.filter((c) => c.path === "/api/experimental/session/import"),
+  ).toHaveLength(0);
+});

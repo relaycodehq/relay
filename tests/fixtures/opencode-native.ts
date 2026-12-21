@@ -46,6 +46,56 @@ export async function openCodeNativeFixture() {
     failRemove: false,
     authUrl: "",
     watchReply: "learn: none",
+    maxImages: 0,
+  };
+  const activeContext = (sessionID: string) => {
+    const list = messages.get(sessionID) ?? [];
+    let start = 0;
+    for (let i = list.length - 1; i >= 0; i--)
+      if (list[i].type === "compaction" && list[i].status === "completed") {
+        start = i;
+        break;
+      }
+    return list.slice(start);
+  };
+  const countImages = (sessionID: string) => {
+    let count = 0;
+    for (const m of activeContext(sessionID)) {
+      if (m.type === "user" && Array.isArray(m.files))
+        count += m.files.filter((f: any) => f.mime?.startsWith("image/")).length;
+      if (m.type !== "assistant") continue;
+      for (const p of m.content ?? []) {
+        if (p.type !== "tool" || !Array.isArray(p.state?.content)) continue;
+        count += p.state.content.filter(
+          (c: any) => c.type === "file" && c.mime?.startsWith("image/"),
+        ).length;
+      }
+    }
+    return count;
+  };
+  const imageLimitError = (sessionID: string) => {
+    if (!controls.maxImages || countImages(sessionID) <= controls.maxImages)
+      return undefined;
+    const message = `This request has more images than the limit of ${controls.maxImages}. Send fewer images and try again.`;
+    const list = messages.get(sessionID)!;
+    list.push({
+      type: "assistant",
+      id: `msg_err_${list.length}_${Date.now()}`,
+      agent: "build",
+      model,
+      content: [],
+      time: { created: Date.now() },
+      error: { type: "provider.invalid-request", message },
+    });
+    list.push({
+      type: "idle",
+      id: `msg_idle_${list.length}_${Date.now()}`,
+      time: { created: Date.now() },
+      outcome: "failed",
+      error: { type: "provider.invalid-request", message },
+    });
+    active.delete(sessionID);
+    return { code: -32603, message: `Internal error: ${message}` };
   };
   let eventId = 0;
   const emit = (
@@ -162,16 +212,35 @@ export async function openCodeNativeFixture() {
         if (path === "/fixture/turn") {
           create(body.sessionID);
           active.add(body.sessionID);
-          messages
-            .get(body.sessionID)!
-            .push({
-              type: "user",
-              id: `msg_user_${messages.get(body.sessionID)!.length}`,
-              text: "ACP prompt",
-              time: { created: Date.now() },
-            });
+          const list = messages.get(body.sessionID)!;
+          list.push({
+            type: "user",
+            id: `msg_user_${list.length}_${Date.now()}`,
+            text: body.text ?? "ACP prompt",
+            ...(body.images?.length
+              ? {
+                  files: body.images.map((img: any, index: number) => ({
+                    data: img.data,
+                    mime: img.mimeType,
+                    name: `attached-${index}.png`,
+                    source: { type: "inline" },
+                  })),
+                }
+              : {}),
+            time: { created: Date.now() },
+          });
           emit("session.execution.started", { sessionID: body.sessionID });
+          const error = imageLimitError(body.sessionID);
+          return json(error ? { error } : {});
+        }
+        if (path === "/fixture/message") {
+          create(body.sessionID);
+          messages.get(body.sessionID)!.push(body.message);
           return json({});
+        }
+        if (path === "/fixture/check-images") {
+          const error = imageLimitError(body.sessionID);
+          return json(error ? { error } : {});
         }
         if (path === "/fixture/end") {
           finish(body.sessionID, body.text);
@@ -249,6 +318,30 @@ export async function openCodeNativeFixture() {
       if (path === "/api/location/reload") return empty();
       if (path === "/api/experimental/generate")
         return json({ data: { text: "A helpful commit message" } });
+      if (path === "/api/experimental/session/import" && req.method === "POST") {
+        const existingIds = new Set<string>();
+        for (const list of messages.values())
+          for (const msg of list) existingIds.add(msg.id);
+        const dup =
+          sessions.has(body.info.id) ||
+          (body.messages ?? []).some((m: any) => existingIds.has(m.id));
+        if (dup)
+          return json(
+            {
+              _tag: "ConflictError",
+              message: `Session messages already exist: ${body.info.id}`,
+              resource: body.info.id,
+            },
+            409,
+          );
+        const imported = {
+          ...body.info,
+          location: body.location ?? body.info.location,
+        };
+        sessions.set(imported.id, imported);
+        messages.set(imported.id, structuredClone(body.messages ?? []));
+        return json({ data: imported });
+      }
       if (path === "/api/model")
         return json({
           location: { directory: "/fixture" },
@@ -274,7 +367,14 @@ export async function openCodeNativeFixture() {
       }
       if (!rest) return json({ data: sessions.get(sessionID) });
       if (rest === "/wait") return empty();
-      if (rest === "/context") return json({ data: messages.get(sessionID) });
+      if (rest === "/context") return json({ data: activeContext(sessionID) });
+      if (rest === "/export")
+        return json({
+          data: {
+            info: sessions.get(sessionID),
+            messages: messages.get(sessionID) ?? [],
+          },
+        });
       if (rest === "/log") {
         res.writeHead(200, { "content-type": "text/event-stream" });
         for (const event of logs.get(sessionID) ?? [])

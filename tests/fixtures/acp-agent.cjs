@@ -201,7 +201,9 @@ async function prompt(m) {
   if (promptError || (scenario.authFile && !fs.existsSync(scenario.authFile)))
     return send({ id: m.id, error: promptError ?? { code: -32000, message: "Authentication required: provider authentication required" } });
   const sessionId = m.params.sessionId;
-  await native("/fixture/turn", { sessionID: sessionId });
+  const images = (m.params.prompt ?? []).filter((block) => block.type === "image");
+  const turnStart = await native("/fixture/turn", { sessionID: sessionId, text, images });
+  if (turnStart?.error) return send({ id: m.id, error: turnStart.error });
   const prefixed = Object.entries(scenario.turnByPrefix ?? {}).find(([prefix]) => text.startsWith(prefix))?.[1];
   // A fresh workspace session also sees Relay's recent transcript as reference.
   const request = scenario.workspaceSessions
@@ -230,6 +232,12 @@ async function prompt(m) {
     }
     if (step.native)
       await native("/fixture/event", { ...step.native, sessionID: sessionId });
+    if (step.appendMessage)
+      await native("/fixture/message", { sessionID: sessionId, message: { ...step.appendMessage, time: { created: Date.now(), completed: Date.now() } } });
+    if (step.checkImageLimit) {
+      const check = await native("/fixture/check-images", { sessionID: sessionId });
+      if (check?.error) return send({ id: m.id, error: check.error });
+    }
     if (step.waitNative)
       await native("/fixture/wait", { sessionID: sessionId });
     if (step.update)
