@@ -186,7 +186,7 @@ export async function runCursor(options: AgentOptions): Promise<string> {
   };
 
   try {
-    connection.mark("start");
+    if (!adopted) connection.mark("start");
     let reply: Promise<CursorRunResult>;
     let params: CursorRun | undefined;
     if (adopted) {

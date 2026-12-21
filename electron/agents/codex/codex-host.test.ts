@@ -210,6 +210,35 @@ it("picks up a turn a restart cut off even when the thread's mode now differs", 
   await expect(continued).resolves.toBe("part one and part two");
 });
 
+it("picks up a turn a restart cut off even when the thread's account now differs", async () => {
+  newRelay();
+  const first = threadTurn();
+  runCodex(first.options).catch(() => {});
+  await first.working;
+
+  newRelay();
+  await reattachCodexSessions((key) => key === "thread-1");
+  const { acquireCodexConnection } = await import("./codex-connection");
+  const picked = await acquireCodexConnection(
+    "thread-1",
+    await findExecutable("codex"),
+    [],
+    { cwd: root, job: { kind: "adopt" } },
+    { id: "work", env: {} },
+  );
+  expect(picked.started?.thread.id).toBe("thread");
+  picked.busy = false;
+
+  const second = threadTurn({
+    job: { kind: "adopt" },
+    session: { key: "thread-1", id: first.seen.ids[0], onId: async () => {} },
+  });
+  const continued = runCodex(second.options);
+  await Promise.race([second.working, continued]);
+  await writeFile(release, "");
+  await expect(continued).resolves.toBe("part one and part two");
+});
+
 it("lets a thread that isn't Relay's go", async () => {
   await writeFile(release, "");
   newRelay();

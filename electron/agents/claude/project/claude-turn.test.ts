@@ -891,3 +891,53 @@ it("sends a picked `$skill` as the /name Claude runs, manual-only ones included"
     await rm(repo, { recursive: true, force: true });
   }
 });
+
+it("does not evict a replacement session when an earlier closed turn unwinds in finally", async () => {
+  const { closeClaudeSession, sessions } = await import("./session");
+  let releaseOnId!: () => void;
+  const onIdGate = new Promise<void>((resolve) => (releaseOnId = resolve));
+  let startedCount = 0;
+
+  claude(async function* ({ next }) {
+    const index = ++startedCount;
+    const prompt = await next();
+    if (index === 1) {
+      yield lifecycle(prompt.uuid, "started");
+      yield says("m1", "first");
+      throw new Error("closed");
+    }
+    yield lifecycle(prompt.uuid, "started");
+    yield says("m2", "second");
+    yield result("second");
+  });
+
+  const key = crypto.randomUUID();
+  const first = run({
+    session: {
+      key,
+      async onId() {
+        await onIdGate;
+      },
+    },
+  });
+
+  await vi.waitFor(() => expect(startedCount).toBe(1));
+  const firstSession = sessions.get(key);
+  expect(firstSession).toBeDefined();
+
+  // Close the first session while Turn 1 is paused in onId(), then start a replacement session.
+  closeClaudeSession(key);
+  expect(sessions.get(key)).toBeUndefined();
+
+  await expect(run({ session: { key, async onId() {} } })).resolves.toBe(
+    "second",
+  );
+  const replacement = sessions.get(key);
+  expect(replacement).toBeDefined();
+  expect(replacement).not.toBe(firstSession);
+
+  releaseOnId();
+  await expect(first).rejects.toThrow(/stopped before completing/);
+  expect(sessions.get(key)).toBe(replacement);
+  closeClaudeSession(key);
+});

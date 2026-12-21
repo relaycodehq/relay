@@ -135,6 +135,43 @@ it("carries on a turn Relay restarted in, and shows the whole answer", async () 
   expect(after.filter((m) => m.method === "session/resume")).toHaveLength(0);
 });
 
+it("keeps the replay boundary across a second restart while adopting", async () => {
+  const release = join(root, "release-twice");
+  vi.stubEnv(
+    "RELAY_MUSE_SCENARIO",
+    JSON.stringify({
+      turn: [{ text: "part one" }, { waitFile: release }, { text: "part two" }],
+    }),
+  );
+  newRelay();
+  const first = threadTurn();
+  runMuse(first.options).catch(() => {});
+  await first.working;
+
+  newRelay();
+  expect(await reattachMuse((key) => key === "thread-1")).toEqual([
+    { key: "thread-1", open: true },
+  ]);
+  const second = threadTurn({
+    job: { kind: "adopt" },
+    session: { key: "thread-1", id: first.seen.ids[0], onId: async () => {} },
+  });
+  runMuse(second.options).catch(() => {});
+  await second.working;
+
+  newRelay();
+  expect(await reattachMuse((key) => key === "thread-1")).toEqual([
+    { key: "thread-1", open: true },
+  ]);
+  const third = threadTurn({
+    job: { kind: "adopt" },
+    session: { key: "thread-1", id: first.seen.ids[0], onId: async () => {} },
+  });
+  const continued = runMuse(third.options);
+  await writeFile(release, "");
+  await expect(continued).resolves.toBe("part one\n\npart two");
+});
+
 it("lets a thread that isn't Relay's go", async () => {
   vi.stubEnv("RELAY_MUSE_SCENARIO", JSON.stringify({}));
   newRelay();

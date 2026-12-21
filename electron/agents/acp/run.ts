@@ -215,7 +215,7 @@ async function runAcpTurn(
   let observer: AcpRunObserver | undefined;
   let grace: ReturnType<typeof cancelGrace> | undefined;
   try {
-    connection.mark("start");
+    if (!adopted) connection.mark("start");
     if (adopted) {
       connection.listen(sessionId!, hear);
       steering.pickUp(adopted);

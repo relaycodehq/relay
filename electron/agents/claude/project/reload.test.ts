@@ -135,3 +135,25 @@ it("starts nothing when no session is live", async () => {
   );
   expect(started).toHaveLength(0);
 });
+
+it("does not revive a session closed while reload is restarting it", async () => {
+  const { sessions } = await import("./session");
+  const started = claudes([
+    { skills: ["old"], agents: [] },
+    { skills: ["new"], agents: [] },
+  ]);
+  const key = crypto.randomUUID();
+  await turn(key);
+
+  const originalImpl = vi.mocked(query).getMockImplementation()!;
+  vi.mocked(query).mockImplementationOnce((params) => {
+    // Simulate ProviderSessions.closeIdle() firing while startSession() starts the replacement.
+    closeClaudeSession(key);
+    return originalImpl(params);
+  });
+
+  await expect(reloadClaudeSession(key)).resolves.toBeUndefined();
+  expect(started).toHaveLength(2);
+  expect(started[1].close).toHaveBeenCalled();
+  expect(sessions.get(key)).toBeUndefined();
+});

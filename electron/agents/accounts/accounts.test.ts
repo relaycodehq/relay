@@ -24,7 +24,12 @@ vi.mock("./profiles", () => ({
 }));
 
 let signInFlow: SignIn = { done: Promise.resolve(), cancel: () => {} };
-vi.mock("./sign-in", () => ({ startSignIn: async () => signInFlow }));
+let startSignInHook: (() => Promise<SignIn>) | undefined;
+
+vi.mock("./sign-in", () => ({
+  startSignIn: async () => (startSignInHook ? startSignInHook() : signInFlow),
+}));
+
 vi.mock("../antigravity", () => ({ usesGoogleSignIn: async () => true }));
 
 const { AgentAccounts, accountFor, accountHomes } = await import(".");
@@ -52,6 +57,7 @@ const three: StoredAccounts = {
 beforeEach(() => {
   signedIn.clear();
   signInFlow = { done: Promise.resolve(), cancel: () => {} };
+  startSignInHook = undefined;
   for (const id of ["default", "work", "client"]) signedIn.add(`claude:${id}`);
 });
 
@@ -169,4 +175,35 @@ it("fails the caller's sign-in with what went wrong, and takes another after", a
   signedIn.add("antigravity:default");
   signInFlow = { done: Promise.resolve(), cancel: () => {} };
   await expect(accounts.signInToGoogle()).resolves.toBe(true);
+});
+
+it("refuses a concurrent sign-in while the first is still starting", async () => {
+  let releaseSpawn!: (flow: SignIn) => void;
+  let finishFirst!: () => void;
+  const cancelFirst = vi.fn();
+  let spawns = 0;
+  startSignInHook = () => {
+    spawns += 1;
+    return new Promise<SignIn>((resolve) => (releaseSpawn = resolve));
+  };
+  const accounts = new AgentAccounts(fakeStore(three), () => {});
+
+  const first = accounts.signInAgain("claude", "default");
+  await expect(accounts.add("claude", "Second")).rejects.toThrow(
+    /already open/,
+  );
+
+  releaseSpawn({
+    done: new Promise<void>((resolve) => (finishFirst = resolve)),
+    cancel: cancelFirst,
+  });
+  await first;
+  expect(spawns).toBe(1);
+
+  accounts.cancelSignIn();
+  expect(cancelFirst).toHaveBeenCalledTimes(1);
+  finishFirst();
+  await vi.waitFor(async () =>
+    expect((await accounts.state()).signingIn).toBeNull(),
+  );
 });

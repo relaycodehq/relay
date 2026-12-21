@@ -179,7 +179,7 @@ export async function runClaudeProject(
       session.busy = false;
       if (!key || !reusable || options.signal.aborted) {
         closeSession(session);
-        if (key) sessions.delete(key);
+        if (key && sessions.get(key) === session) sessions.delete(key);
       } else if (session.turn === turn) {
         session.hosted?.mark("end", consumed);
         release(session);

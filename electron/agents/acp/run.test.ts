@@ -612,16 +612,29 @@ it("restarts an idle thread's process when its Relay tools change, so its sessio
 });
 
 it("keeps the process a restart cut a turn off in when the thread's mode now differs, so the turn can be picked up", async () => {
-  const { acp, root } = await agent({});
+  const { acp, root } = await agent(
+    {},
+    { accountKey: "personal", credentialsRevision: "rev-1" },
+  );
   const running = await acquireAcpAgent(acp, "adopt", root);
   running.busy = false;
-  const picked = await acquireAcpAgent(acp, "adopt", root, {
-    readOnly: true,
-    keepMode: true,
-  });
+  const picked = await acquireAcpAgent(
+    { ...acp, accountKey: "work", credentialsRevision: "rev-2" },
+    "adopt",
+    root,
+    {
+      readOnly: true,
+      keepMode: true,
+    },
+  );
   expect(picked).toBe(running);
   picked.busy = false;
-  const next = await acquireAcpAgent(acp, "adopt", root, { readOnly: true });
+  const next = await acquireAcpAgent(
+    { ...acp, accountKey: "work", credentialsRevision: "rev-2" },
+    "adopt",
+    root,
+    { readOnly: true },
+  );
   expect(next).not.toBe(running);
 });
 

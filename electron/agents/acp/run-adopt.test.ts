@@ -54,6 +54,7 @@ it("stops waiting on a picked-up turn stopped while its native events were caugh
   await vi.advanceTimersByTimeAsync(5_000);
 
   await expect(running).rejects.toThrow("Cancelled by you.");
+  expect(agent.connection.mark).not.toHaveBeenCalledWith("start");
   expect(agent.connection.notify).toHaveBeenCalledWith("session/cancel", {
     sessionId: "session-1",
   });

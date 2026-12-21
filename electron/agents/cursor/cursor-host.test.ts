@@ -182,6 +182,39 @@ it("carries on a turn Relay restarted in, and shows the whole answer", async () 
   expect((await sentMessages()).map((m) => m.pid)).toEqual([before]);
 });
 
+it("keeps the replay boundary across a second restart while adopting", async () => {
+  const release = join(root, "continue-twice");
+  process.env.CURSOR_FAKE_RELEASE = release;
+  newRelay();
+  const first = threadTurn();
+  runCursor(first.options).catch(() => {});
+  await first.working;
+
+  // First restart and adopt, then restart a second time before the turn ends.
+  newRelay();
+  expect(await reattachCursorSessions((key) => key === "thread-1")).toEqual([
+    { key: "thread-1", open: true },
+  ]);
+  const second = threadTurn({
+    job: { kind: "adopt" },
+    session: { key: "thread-1", id: first.seen.ids[0], onId: async () => {} },
+  });
+  runCursor(second.options).catch(() => {});
+  await second.working;
+
+  newRelay();
+  expect(await reattachCursorSessions((key) => key === "thread-1")).toEqual([
+    { key: "thread-1", open: true },
+  ]);
+  const third = threadTurn({
+    job: { kind: "adopt" },
+    session: { key: "thread-1", id: first.seen.ids[0], onId: async () => {} },
+  });
+  const continued = runCursor(third.options);
+  await writeFile(release, "");
+  expect(await continued).toBe("part one part two");
+});
+
 it("hands over a turn that finished while Relay was away", async () => {
   const release = join(root, "finish-turn");
   process.env.CURSOR_FAKE_RELEASE = release;

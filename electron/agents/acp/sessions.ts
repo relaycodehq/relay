@@ -177,6 +177,7 @@ export async function acquireAcpAgent(
   const previous = key ? sessions.get(key) : undefined;
   const otherAccount =
     !!previous &&
+    !keepMode &&
     (previous.profile.accountKey !== profile.accountKey ||
       previous.profile.credentialsRevision !== profile.credentialsRevision);
   const otherMode = !!previous && !keepMode && previous.readOnly !== readOnly;

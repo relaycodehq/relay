@@ -181,7 +181,7 @@ export async function runMuse(options: AgentOptions): Promise<string> {
   signal.addEventListener("abort", interrupt, { once: true });
 
   try {
-    connection.mark("start");
+    if (!adopted) connection.mark("start");
     if (adopted) {
       steerable();
       // What it said while Relay was away comes now, with a listener in place.

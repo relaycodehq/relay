@@ -262,8 +262,9 @@ export async function acquireCodexConnection(
   // off a thread with other tools; the thread resumes there. Picking up a
   // turn a restart cut off gives it nothing new, so it stays where it runs.
   const live = key ? sessions.get(key) : undefined;
-  const otherAccount = (live?.account ?? SYSTEM_ACCOUNT) !== account.id;
   const adopting = turn.job?.kind === "adopt";
+  const otherAccount =
+    !adopting && (live?.account ?? SYSTEM_ACCOUNT) !== account.id;
   const otherMode = !adopting && live?.readOnly !== readOnly;
   // So do other Relay tools: an advisor Relay asks comes as one more.
   const otherTools =

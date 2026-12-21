@@ -74,21 +74,30 @@ export function useAgentSignIn(provider: AgentProvider, place: SignInPlace) {
     }
   }
 
+  const hint = hintFor(offer, state, error);
+
   return {
     offer,
     /** "waiting" while the terminal opens or the browser sign-in runs. */
     state: codePage ? "waiting" : state,
     start,
-    hint: hintFor(offer, state, error),
+    hint,
     /** Where the user pastes the code their browser shows, while one is needed. */
     codeForm: codePage && (
-      <SignInCode
-        page={codePage}
-        onError={(e) => {
-          setError(errorMessage(e));
-          setState("failed");
-        }}
-      />
+      <>
+        <SignInCode
+          page={codePage}
+          onError={(e) => {
+            setError(errorMessage(e));
+            setState("failed");
+          }}
+        />
+        {state === "failed" && hint && (
+          <p className="agent-setup-hint" role="alert">
+            {hint}
+          </p>
+        )}
+      </>
     ),
     dialog: dialog && (
       <OpenCodeSignIn

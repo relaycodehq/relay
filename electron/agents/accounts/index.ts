@@ -98,6 +98,7 @@ export const accountHome = (provider: AccountProvider, id: string) =>
 
 export class AgentAccounts {
   private signIn: OpenSignIn | null = null;
+  private startingSignIn = false;
   private signInError: string | null = null;
   private signedIn: (provider: AccountProvider) => void = () => {};
 
@@ -225,16 +226,27 @@ export class AgentAccounts {
     label: string,
     fresh: boolean,
   ) {
-    if (this.signIn)
+    if (this.signIn || this.startingSignIn)
       throw new Error("Finish or cancel the sign-in that's already open.");
-    if (id !== SYSTEM_ACCOUNT) await prepareProfile(provider, id);
-    const { codePage, ...flow } = await startSignIn(
-      provider,
-      accountEnv(provider, id),
-    );
+    this.startingSignIn = true;
+    let codePage: Promise<string> | undefined;
+    let flow: Omit<SignIn, "codePage">;
+    try {
+      if (id !== SYSTEM_ACCOUNT) await prepareProfile(provider, id);
+      ({ codePage, ...flow } = await startSignIn(
+        provider,
+        accountEnv(provider, id),
+      ));
+    } catch (error) {
+      if (fresh) await removeProfile(provider, id).catch(() => {});
+      throw error;
+    } finally {
+      this.startingSignIn = false;
+    }
     const signIn: OpenSignIn = { ...flow, provider, id, label };
     this.signIn = signIn;
     void codePage?.then((page) => {
+      if (this.signIn !== signIn) return;
       signIn.codePage = page;
       void this.changed();
     });
@@ -268,7 +280,7 @@ export class AgentAccounts {
         return e;
       })
       .finally(() => {
-        this.signIn = null;
+        if (this.signIn === signIn) this.signIn = null;
         void this.changed();
       });
     await this.changed();

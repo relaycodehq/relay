@@ -36,6 +36,23 @@ async function loaded(stream: ClaudeStream) {
 const idle = (session: ClaudeSession) =>
   !session.busy && !session.turn && !session.unprompted && !session.work.any;
 
+/** Holds `key` in `sessions` while reload restarts Claude, so closeIdle/close can cancel it. */
+function reloadReservation(options: ClaudeRunOptions, threadId: string) {
+  let closed = false;
+  const reservation = newSession(
+    options,
+    sessionSignature(options),
+    new AbortController(),
+  );
+  reservation.threadId = threadId;
+  reservation.stream = {
+    close: () => {
+      closed = true;
+    },
+  } as unknown as ClaudeStream;
+  return { reservation, isClosed: () => closed };
+}
+
 /**
  * Restarts the live session under `key` in a fresh Claude Code that resumes
  * the same conversation, so it loads skills, plugins, agents and CLAUDE.md
@@ -72,6 +89,8 @@ export async function reloadClaudeSession(
       fork: undefined,
     },
   };
+  const { reservation, isClosed } = reloadReservation(options, old.threadId);
+  sessions.set(key, reservation);
   const holder = newSession(
     options,
     sessionSignature(options),
@@ -85,15 +104,21 @@ export async function reloadClaudeSession(
   holder.ready = { promise: new Promise<void>((r) => (resolve = r)), resolve };
   try {
     const { env } = await runAccount("claude", options.account);
+    if (isClosed() || sessions.get(key) !== reservation) return undefined;
     await startSession(
       holder,
       sessionConfig(options, executable, holder.skipsPermissions, env),
       key,
     );
   } catch (error) {
+    if (sessions.get(key) === reservation) sessions.delete(key);
     holder.input.close();
     holder.stream?.close();
     console.warn("Claude didn't restart; the next message resumes it:", error);
+    return undefined;
+  }
+  if (isClosed() || sessions.get(key) !== reservation) {
+    closeSession(holder);
     return undefined;
   }
   sessions.set(key, holder);
