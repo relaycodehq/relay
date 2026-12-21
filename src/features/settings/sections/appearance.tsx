@@ -1,16 +1,6 @@
 import { useMemo, useState } from "react";
+import { useAppearance } from "../../../lib/appearance";
 import {
-  frostAvailable,
-  setGlass,
-  setGlassChat,
-  setGlassChatFrost,
-  setGlassFrost,
-  useAppearance,
-} from "../../../lib/appearance";
-import { GlassFrostSlider } from "../GlassFrostSlider";
-import {
-  GLASS_CHAT_FROST,
-  GLASS_FROST,
   resolveChoice,
   themesFor,
   type ResolvedAppearance,
@@ -18,10 +8,9 @@ import {
 } from "../../../lib/themes";
 import { relayIconSvg, svgDataUrl } from "../../../lib/relay-icon";
 import type { SettingEntry } from "../settings-search";
-import { Switch } from "../../../ui/SettingsCard";
 import { useSidebarEntries } from "./appearance-sidebar";
+import { useWindowEntries } from "./appearance-window";
 import { ThemeImportSettings } from "../ThemeImportSettings";
-import { ChatWidthPreview, ChatWidthSlider } from "../ChatWidthSlider";
 import {
   TypographyAdvancedSwitch,
   TypographySettings,
@@ -31,6 +20,7 @@ import { kindLabels, ThemeChoiceCard, ThemeModes } from "../ThemeCards";
 export function useAppearanceEntries(): SettingEntry[] {
   const appearance = useAppearance();
   const sidebar = useSidebarEntries();
+  const windowEntries = useWindowEntries();
   const iconSrc = useMemo(
     () => svgDataUrl(relayIconSvg(appearance.accent)),
     [appearance.accent],
@@ -117,79 +107,7 @@ export function useAppearanceEntries(): SettingEntry[] {
         />
       ),
     },
-    ...(frostAvailable
-      ? [
-          {
-            id: "glass",
-            category: "appearance" as const,
-            section: "Window",
-            title: "Frosted glass",
-            description:
-              "The sidebar and header let the desktop behind the window show through, blurred.",
-            keywords:
-              "frost frosted glass blur translucent transparent vibrancy sidebar header window opacity",
-            block: true,
-            accessory: () => (
-              <Switch
-                label="Frosted sidebar and header"
-                checked={appearance.value.glass}
-                onChange={setGlass}
-              />
-            ),
-            render: () =>
-              appearance.value.glass && (
-                <GlassFrostSlider
-                  label="Frost in the sidebar and header"
-                  value={appearance.value.glassFrost}
-                  range={GLASS_FROST}
-                  onChange={setGlassFrost}
-                />
-              ),
-          },
-          {
-            id: "glass-chat",
-            category: "appearance" as const,
-            section: "Window",
-            title: "Frosted chat",
-            description:
-              "The chat lets some of the frost through too. Over a bright or busy desktop it can get harder to read.",
-            keywords:
-              "frost frosted glass blur translucent transparent vibrancy chat conversation thread background opacity",
-            block: true,
-            accessory: () => (
-              <Switch
-                label="Frosted chat"
-                checked={appearance.value.glass && appearance.value.glassChat}
-                disabled={!appearance.value.glass}
-                onChange={setGlassChat}
-              />
-            ),
-            render: () =>
-              appearance.value.glass &&
-              appearance.value.glassChat && (
-                <GlassFrostSlider
-                  label="Frost in the chat"
-                  value={appearance.value.glassChatFrost}
-                  range={GLASS_CHAT_FROST}
-                  onChange={setGlassChatFrost}
-                />
-              ),
-          },
-        ]
-      : []),
-    {
-      id: "chat-width",
-      category: "appearance",
-      section: "Window",
-      title: "Chat width",
-      description:
-        "How wide the conversation grows in a wide window. Messages, the composer and the new-thread page follow it.",
-      keywords:
-        "chat thread conversation column reading width wide narrow monitor screen layout composer messages",
-      block: true,
-      accessory: () => <ChatWidthSlider />,
-      render: () => <ChatWidthPreview />,
-    },
+    ...windowEntries,
     ...sidebar,
     {
       id: "typography",
