@@ -69,6 +69,8 @@ import {
   type ComposerSlots,
 } from "./composer-slots";
 import { ComposerAlerts } from "./ComposerAlerts";
+import { SeasonalDecor } from "../seasonal/SeasonalDecor";
+import { MESSAGE_SENT } from "../seasonal/scene-player";
 import "./composer.css";
 
 export interface ComposerHandle {
@@ -281,6 +283,7 @@ const ComposerBody = memo(function ComposerBody({
             noted = true;
           }
           dispatch?.();
+          form.current?.dispatchEvent(new Event(MESSAGE_SENT));
         },
       );
       if (!accepted && noted) composer.noteSent(before);
@@ -370,6 +373,7 @@ const ComposerBody = memo(function ComposerBody({
         }}
       >
         {ultrathink?.on && <UltrathinkRing />}
+        <SeasonalDecor draft={draft} />
         <div className="composer-body">
           <ComposerSlot name="attached" />
           <ComposerAttachmentStrip

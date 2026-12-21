@@ -1,0 +1,86 @@
+/* The composer's seasonal decorations: one canvas behind its text, one over
+   its edge, and the × that puts them away. */
+.thread-compose-wrap:has(.seasonal-under) {
+  position: relative;
+  anchor-scope: --decorated-composer;
+}
+.project-composer:has(> .seasonal-under) {
+  anchor-name: --decorated-composer;
+}
+.seasonal-under,
+.seasonal-over {
+  position: absolute;
+  pointer-events: none;
+}
+.seasonal-under {
+  /* Over the border too, where the composer's own box starts. */
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+}
+.seasonal-over {
+  /* Over the composer, under the quick switch that opens above it. */
+  z-index: 1;
+  position-anchor: --decorated-composer;
+  top: calc(anchor(top) - 16px);
+  left: calc(anchor(left) - 16px);
+  width: calc(anchor-size(width) + 32px);
+  height: calc(anchor-size(height) + 32px);
+}
+/* An approval or another notice sits right on the top edge: nothing piles up
+   over its buttons. The quick switch's anchor may be there too, but empty. */
+.thread-compose-wrap:has(
+    > .thread-context-controls + :not(.quick-switch-anchor, .project-composer)
+  )
+  > .seasonal-over {
+  clip-path: inset(15px 0 0);
+}
+.project-composer:has(> .seasonal-under) > .composer-tools {
+  position: relative;
+}
+
+.project-composer:has(> .seasonal-under[data-decoration="snow"]) {
+  --send: #5d8fd6;
+  --send-foreground: #fff;
+}
+/* The fuse lies where the border was. */
+.project-composer:has(> .seasonal-under[data-decoration="fuse"]) {
+  --send: #e0a030;
+  --send-foreground: #241703;
+  border-color: transparent;
+}
+
+/* Left of the paperclip, once the pointer or the caret is in the composer. */
+.seasonal-dismiss {
+  position: absolute;
+  z-index: 1;
+  top: 20px;
+  right: 46px;
+  display: flex;
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.project-composer .seasonal-dismiss:hover {
+  background: none;
+  color: var(--text);
+}
+.project-composer:is(:hover, :focus-within) > .seasonal-dismiss {
+  opacity: 1;
+}
+/* Folded, the corner is "+N lines"'s. */
+.thread-bottom-composer.collapsed:not(:focus-within) .seasonal-dismiss {
+  display: none;
+}
+.project-composer:has(> .seasonal-under) .composer-body {
+  .composer-prompt-input {
+    padding-right: 72px;
+  }
+  > :not(.composer-prompt, .composer-attach) {
+    margin-right: 60px;
+  }
+}

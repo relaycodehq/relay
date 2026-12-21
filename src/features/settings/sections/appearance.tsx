@@ -9,6 +9,7 @@ import {
 import { relayIconSvg, svgDataUrl } from "../../../lib/relay-icon";
 import type { SettingEntry } from "../settings-search";
 import { useSidebarEntries } from "./appearance-sidebar";
+import { useSeasonalEntry } from "./appearance-seasonal";
 import { useWindowEntries } from "./appearance-window";
 import { ThemeImportSettings } from "../ThemeImportSettings";
 import {
@@ -21,6 +22,7 @@ export function useAppearanceEntries(): SettingEntry[] {
   const appearance = useAppearance();
   const sidebar = useSidebarEntries();
   const windowEntries = useWindowEntries();
+  const seasonal = useSeasonalEntry();
   const iconSrc = useMemo(
     () => svgDataUrl(relayIconSvg(appearance.accent)),
     [appearance.accent],
@@ -109,6 +111,7 @@ export function useAppearanceEntries(): SettingEntry[] {
     },
     ...windowEntries,
     ...sidebar,
+    seasonal,
     {
       id: "typography",
       category: "appearance",
