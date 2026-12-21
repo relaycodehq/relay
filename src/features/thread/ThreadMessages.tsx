@@ -66,6 +66,21 @@ function resumable(
     : undefined;
 }
 
+function useAnswerMessages(messages: ChatMessage[]) {
+  const answers = useRef(new Map<string, ChatMessage>());
+  return useMemo(() => {
+    const next = new Map(
+      messages.filter((m) => m.role === "user").map((m) => [m.id, m]),
+    );
+    if (
+      next.size !== answers.current.size ||
+      [...next].some(([id, m]) => answers.current.get(id) !== m)
+    )
+      answers.current = next;
+    return answers.current;
+  }, [messages]);
+}
+
 /**
  * The thread's scrolling view: its messages with their councils and side
  * questions, then what's still to come, queued or ready to resume.
@@ -163,18 +178,7 @@ export function ThreadMessages({
       ? listed.find((m) => m.role === "user" && !m.parentId)?.id
       : undefined;
   const arrival = useArrival(chat?.id);
-  const answers = useRef(new Map<string, ChatMessage>());
-  const answerMessages = useMemo(() => {
-    const next = new Map(
-      messages.filter((m) => m.role === "user").map((m) => [m.id, m]),
-    );
-    if (
-      next.size !== answers.current.size ||
-      [...next].some(([id, m]) => answers.current.get(id) !== m)
-    )
-      answers.current = next;
-    return answers.current;
-  }, [messages]);
+  const answerMessages = useAnswerMessages(messages);
   const unread = useMemo(
     () => (arrival && !root ? unreadStart(listed, arrival.away) : undefined),
     [arrival, root, listed],
