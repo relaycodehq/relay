@@ -14,6 +14,12 @@ let rev = 0;
 const writes: DraftWrite[] = [];
 let hear: ((change: DraftChange) => void) | undefined;
 let readShared = async () => [...main.values()];
+let writeShared:
+  | ((list: DraftWrite[]) => Promise<(SharedDraft | null)[]>)
+  | undefined;
+let resolveSharedOther:
+  | ((key: string, drop: boolean) => Promise<SharedDraft | null>)
+  | undefined;
 
 function take(write: DraftWrite, by: DraftDevice) {
   const { draft, changed } = applyDraftWrite(
@@ -91,15 +97,18 @@ vi.mock("../../lib/api", () => ({
   api: {
     sharedDrafts: () => readShared(),
     writeSharedDrafts: async (list: DraftWrite[]) =>
-      list.map((write) => {
-        writes.push(write);
-        return take(write, "desktop").draft;
-      }),
+      writeShared
+        ? writeShared(list)
+        : list.map((write) => {
+            writes.push(write);
+            return take(write, "desktop").draft;
+          }),
     onSharedDraft: (listener: (change: DraftChange) => void) => {
       hear = listener;
       return () => {};
     },
-    sharedDraftOther: async () => null,
+    sharedDraftOther: async (key: string, drop: boolean) =>
+      resolveSharedOther ? resolveSharedOther(key, drop) : null,
   },
 }));
 
@@ -128,6 +137,8 @@ beforeEach(async () => {
   rev = 0;
   hear = undefined;
   readShared = async () => [...main.values()];
+  writeShared = undefined;
+  resolveSharedOther = undefined;
   vi.stubGlobal("localStorage", {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => store.set(k, v),
@@ -433,4 +444,80 @@ it("keeps a thread quiet until both of two overlapping held sends have cleared",
   await second;
   await pause();
   expect(writes.slice(sent)).toEqual([]);
+});
+
+it("retries a failed writeSharedDrafts and accepts later phone updates once recovered", async () => {
+  await start();
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let attempts = 0;
+  writeShared = async (list) => {
+    attempts++;
+    if (attempts === 1) throw new Error("IPC failed");
+    return list.map((write) => {
+      writes.push(write);
+      return take(write, "desktop").draft;
+    });
+  };
+  try {
+    drafts.writeDraft(key, "Retry me");
+    await pause();
+    expect(attempts).toBe(1);
+    expect(main.get(chat)).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(5_400);
+    expect(attempts).toBe(2);
+    expect(main.get(chat)?.text).toBe("Retry me");
+
+    phone({ key: chat, text: "Updated from phone" });
+    expect(drafts.readDraft(key)).toBe("Updated from phone");
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it("waits for an in-flight flush before resolveOther calls sharedDraftOther", async () => {
+  await start();
+  const order: string[] = [];
+  let finishFlush!: (result: (SharedDraft | null)[]) => void;
+  writeShared = () =>
+    new Promise((resolve) => {
+      order.push("write:start");
+      finishFlush = (result) => {
+        order.push("write:end");
+        resolve(result);
+      };
+    });
+  resolveSharedOther = async () => {
+    order.push("other");
+    return {
+      key: chat,
+      text: "Phone version",
+      rev: 3,
+      at: Date.now(),
+      by: "phone:p1",
+      origin: "phone:p1",
+    };
+  };
+
+  drafts.writeDraft(key, "Desktop edit");
+  await pause();
+  expect(order).toEqual(["write:start"]);
+
+  const resolving = sync.resolveOther(key, false);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(order).toEqual(["write:start"]);
+
+  finishFlush([
+    {
+      key: chat,
+      text: "Desktop edit",
+      rev: 2,
+      at: Date.now(),
+      by: "desktop",
+      origin: "desktop",
+    },
+  ]);
+  await resolving;
+  expect(order).toEqual(["write:start", "write:end", "other"]);
+  expect(drafts.readDraft(key)).toBe("Phone version");
 });

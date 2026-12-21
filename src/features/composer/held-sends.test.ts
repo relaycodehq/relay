@@ -17,9 +17,12 @@ const api = vi.hoisted(() => ({
 
 vi.mock("../../lib/api", () => ({ api }));
 
+const images = vi.hoisted(() => new Map<string, unknown[]>());
+
 vi.mock("../images/draft-images", () => ({
-  loadDraftImages: async () => [],
-  saveDraftImages: async () => {},
+  loadDraftImages: async (key: string) => images.get(key) ?? [],
+  saveDraftImages: async (key: string, list: unknown[]) =>
+    void images.set(key, list),
   draftImageCount: () => 0,
   draftsWithImages: () => [],
   readDraftImageCounts: async () => {},
@@ -61,6 +64,7 @@ const store = new Map<string, string>();
 
 beforeEach(() => {
   store.clear();
+  images.clear();
   audio.clear();
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => store.get(key) ?? null,
@@ -172,4 +176,42 @@ it("attaches desktop-held draft audio to a phone's held send and clears it after
     }),
   );
   expect(audio.get("chat-draft:t1")).toEqual([]);
+});
+
+it("keeps desktop screenshots pasted while a phone's held send is in flight", async () => {
+  let take!: (request: HeldSend) => void;
+  api.onDraftSend.mockImplementation((listener) => {
+    take = listener;
+    return () => {};
+  });
+  let finishSend!: () => void;
+  api.sendProjectChat.mockImplementationOnce(
+    () => new Promise<void>((resolve) => (finishSend = resolve)),
+  );
+  const results: HeldSendResult[] = [];
+  api.finishDraftSend.mockImplementation((_id, result: HeldSendResult) =>
+    results.push(result),
+  );
+  const before = {
+    id: "img-before",
+    name: "before.png",
+    mimeType: "image/png",
+    dataUrl: "data:image/png;base64,AA==",
+  };
+  const pasted = {
+    id: "img-mid-send",
+    name: "mid.png",
+    mimeType: "image/png",
+    dataUrl: "data:image/png;base64,BB==",
+  };
+  images.set("chat-draft:t1", [before]);
+  followHeldSends();
+  take({ id: "r-img", key: "t1", chatId: "t1", send: send("m-img") });
+  await vi.waitFor(() => expect(api.sendProjectChat).toHaveBeenCalledTimes(1));
+
+  images.set("chat-draft:t1", [before, pasted]);
+  finishSend();
+  await vi.waitFor(() => expect(results).toHaveLength(1));
+
+  expect(images.get("chat-draft:t1")).toEqual([pasted]);
 });

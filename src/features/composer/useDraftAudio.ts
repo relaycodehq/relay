@@ -23,14 +23,26 @@ export function useDraftAudio(
 ) {
   const [audio, setAudio] = useState<DraftAudio[]>([]);
   const audioQueue = useRef<Promise<DraftAudio[]>>(Promise.resolve([]));
+  const ownSave = useRef(0);
   const shownKey = useRef(key);
   shownKey.current = key;
-  useSyncDraftAudio(key, audioQueue, setAudio, setError);
+  useSyncDraftAudio(key, audioQueue, ownSave, setAudio, setError);
   const isShown = () => shownKey.current === key;
   const reset = (next: DraftAudio[]) => {
     audioQueue.current = Promise.resolve(next);
     setAudio(next);
   };
+  const edit = (change: (now: DraftAudio[]) => DraftAudio[], failed: string) =>
+    editDraftAudio(
+      key,
+      shownKey,
+      audioQueue,
+      ownSave,
+      setAudio,
+      change,
+      failed,
+      setError,
+    );
   return {
     audio,
     isShown,
@@ -41,39 +53,22 @@ export function useDraftAudio(
       if (isShown()) reset(next);
     },
     removeAudio({ id }: DraftAudio) {
-      const next = audio.filter((clip) => clip.id !== id);
-      setAudio(next);
-      audioQueue.current = saveDraftAudio(key, next)
-        .then(() => next)
-        .catch(() => {
-          setError("Could not remove audio from the draft.");
-          return next;
-        });
+      void edit(
+        (now) => now.filter((clip) => clip.id !== id),
+        "Could not remove audio from the draft.",
+      );
     },
     clearAudio() {
-      if (!audio.length) return;
-      setAudio([]);
-      audioQueue.current = saveDraftAudio(key, [])
-        .then(() => [])
-        .catch(() => {
-          setError("Could not remove audio from the draft.");
-          return [];
-        });
+      void edit(
+        (now) => (now.length ? [] : now),
+        "Could not remove audio from the draft.",
+      );
     },
     take: () =>
       takeAudio(audio, {
         queue: audioQueue,
         setAudio,
-        edit: (change, failed) =>
-          editDraftAudio(
-            key,
-            shownKey.current,
-            audioQueue,
-            setAudio,
-            change,
-            failed,
-            setError,
-          ),
+        edit,
       }),
   };
 }
@@ -81,6 +76,7 @@ export function useDraftAudio(
 function useSyncDraftAudio(
   key: string,
   queue: RefObject<Promise<DraftAudio[]>>,
+  ownSave: RefObject<number>,
   setAudio: Dispatch<SetStateAction<DraftAudio[]>>,
   setError: (error: string) => void,
 ) {
@@ -106,7 +102,7 @@ function useSyncDraftAudio(
       if (changed === key) reload();
     });
     const offSaved = onDraftAudioSaved((changed, saved) => {
-      if (changed !== key) return;
+      if (changed !== key || ownSave.current > 0) return;
       queue.current = Promise.resolve(saved);
       setAudio(saved);
     });
@@ -124,23 +120,37 @@ function useSyncDraftAudio(
 
 function editDraftAudio(
   of: string,
-  shown: string,
+  shown: RefObject<string>,
   queue: RefObject<Promise<DraftAudio[]>>,
+  ownSave: RefObject<number>,
   setAudio: Dispatch<SetStateAction<DraftAudio[]>>,
   change: (now: DraftAudio[]) => DraftAudio[],
   failed: string,
   setError: (error: string) => void,
 ): Promise<unknown> {
-  if (shown !== of)
+  if (shown.current !== of)
     return loadDraftAudio(of)
-      .then((now) => saveDraftAudio(of, change(now)))
+      .then((now) => {
+        const next = change(now);
+        return next === now ? undefined : saveDraftAudio(of, next);
+      })
       .catch(() => setError(failed));
-  const edited = queue.current.then(async (now) => {
-    const next = change(now);
-    setAudio(next);
-    await saveDraftAudio(of, next).catch(() => setError(failed));
-    return next;
-  });
+  const edited = queue.current
+    .catch(() => [] as DraftAudio[])
+    .then(async (now) => {
+      const next = change(now);
+      if (next === now) return now;
+      if (shown.current === of) setAudio(next);
+      ownSave.current++;
+      try {
+        await saveDraftAudio(of, next);
+      } catch {
+        setError(failed);
+      } finally {
+        ownSave.current--;
+      }
+      return next;
+    });
   queue.current = edited;
   return edited;
 }

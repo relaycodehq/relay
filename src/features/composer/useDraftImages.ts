@@ -27,6 +27,7 @@ export function useDraftImages(
 ) {
   const [images, setImages] = useState<DraftImage[]>([]);
   const imageQueue = useRef<Promise<DraftImage[]>>(Promise.resolve([]));
+  const ownSave = useRef(0);
   const shownKey = useRef(key);
   shownKey.current = key;
   const [sketching, setSketching] = useState<string>();
@@ -70,7 +71,7 @@ export function useDraftImages(
     });
     // A paste can finish after this composer was closed and opened again.
     const offSaved = onDraftImagesSaved((changed, saved) => {
-      if (changed !== key) return;
+      if (changed !== key || ownSave.current > 0) return;
       imageQueue.current = Promise.resolve(saved);
       setImages(saved);
     });
@@ -85,35 +86,20 @@ export function useDraftImages(
       offTaken();
     };
   }, [key]);
-  /** Keeps `next` as the draft's screenshots, saying `failed` if they can't be saved. */
-  function keepImages(next: DraftImage[], failed: string) {
-    setImages(next);
-    imageQueue.current = saveDraftImages(key, next)
-      .then(() => next)
-      .catch(() => {
-        setError(failed);
-        return next;
-      });
-  }
-  /** Changes the screenshots `of` keeps, after any change still being saved, whether or not its thread still shows. */
-  function editImages(
-    of: string,
+  const edit = (
     change: (now: DraftImage[]) => DraftImage[],
     failed: string,
-  ): Promise<unknown> {
-    if (shownKey.current !== of)
-      return loadDraftImages(of)
-        .then((now) => saveDraftImages(of, change(now)))
-        .catch(() => setError(failed));
-    const edited = imageQueue.current.then(async (now) => {
-      const next = change(now);
-      setImages(next);
-      await saveDraftImages(of, next).catch(() => setError(failed));
-      return next;
-    });
-    imageQueue.current = edited;
-    return edited;
-  }
+  ) =>
+    editDraftImages(
+      key,
+      shownKey,
+      imageQueue,
+      ownSave,
+      setImages,
+      change,
+      failed,
+      setError,
+    );
   const isShown = () => shownKey.current === key;
   function reset(next: DraftImage[]) {
     imageQueue.current = Promise.resolve(next);
@@ -150,23 +136,24 @@ export function useDraftImages(
     ) {
       sketchHistories.current.set(id, history);
       setSketching(undefined);
-      keepImages(
-        images.map((image) =>
-          image.id === id
-            ? {
-                ...image,
-                sketch: history.present.length
-                  ? { ...size, strokes: history.present }
-                  : undefined,
-              }
-            : image,
-        ),
+      void edit(
+        (now) =>
+          now.map((image) =>
+            image.id === id
+              ? {
+                  ...image,
+                  sketch: history.present.length
+                    ? { ...size, strokes: history.present }
+                    : undefined,
+                }
+              : image,
+          ),
         "Could not save the drawing to the draft.",
       );
     },
     removeImage({ id }: DraftImage) {
-      keepImages(
-        images.filter((image) => image.id !== id),
+      void edit(
+        (now) => now.filter((image) => image.id !== id),
         "Could not remove screenshot from the draft.",
       );
     },
@@ -175,10 +162,44 @@ export function useDraftImages(
       takeImages(images, {
         queue: imageQueue,
         setImages,
-        edit: (change, failed) => editImages(key, change, failed),
+        edit,
         histories: sketchHistories.current,
       }),
   };
+}
+
+/** Changes the screenshots `of` keeps, after any change still being saved, whether or not its thread still shows. */
+function editDraftImages(
+  of: string,
+  shown: RefObject<string>,
+  queue: RefObject<Promise<DraftImage[]>>,
+  ownSave: RefObject<number>,
+  setImages: Dispatch<SetStateAction<DraftImage[]>>,
+  change: (now: DraftImage[]) => DraftImage[],
+  failed: string,
+  setError: (error: string) => void,
+): Promise<unknown> {
+  if (shown.current !== of)
+    return loadDraftImages(of)
+      .then((now) => saveDraftImages(of, change(now)))
+      .catch(() => setError(failed));
+  const edited = queue.current
+    .catch(() => [] as DraftImage[])
+    .then(async (now) => {
+      const next = change(now);
+      if (shown.current === of) setImages(next);
+      ownSave.current++;
+      try {
+        await saveDraftImages(of, next);
+      } catch {
+        setError(failed);
+      } finally {
+        ownSave.current--;
+      }
+      return next;
+    });
+  queue.current = edited;
+  return edited;
 }
 
 /** A composer's screenshots, as a message going out takes them. */

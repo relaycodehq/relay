@@ -128,10 +128,14 @@ async function sendHeld({
   const sentAudio = new Set(ownAudio.map((clip) => clip.id));
   await quietly(thread, async () => {
     if (attachments) clearDraftAttachments(thread, attachments);
-    await saveDraftImages(
-      composer,
-      own.filter((image) => !sent.has(image.id)),
-    ).catch(() => {});
+    await loadDraftImages(composer)
+      .then((now) =>
+        saveDraftImages(
+          composer,
+          now.filter((image) => !sent.has(image.id)),
+        ),
+      )
+      .catch(() => {});
     await loadDraftAudio(composer)
       .then((now) =>
         saveDraftAudio(

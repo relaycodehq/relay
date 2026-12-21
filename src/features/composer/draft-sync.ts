@@ -99,7 +99,7 @@ const images = new Map<string, (number | undefined)[]>();
 /** Threads with edits waiting out the pause. */
 const waiting = new Map<string, ReturnType<typeof setTimeout>>();
 /** Threads whose push is on its way. */
-const inFlight = new Set<string>();
+const inFlight = new Map<string, Promise<void>>();
 // Set while this window writes what came from elsewhere, so it isn't pushed back.
 let applying = false;
 /**
@@ -239,12 +239,16 @@ function changesOf(thread: string): DraftWrite[] {
   return writes;
 }
 
-async function flush(thread: string) {
-  if (inFlight.has(thread)) return schedule(thread);
+function flush(thread: string): Promise<void> {
+  const running = inFlight.get(thread);
+  if (running) {
+    schedule(thread);
+    return running;
+  }
   const writes = changesOf(thread);
-  if (!writes.length) return;
-  inFlight.add(thread);
+  if (!writes.length) return Promise.resolve();
   const at = Date.now();
+  const prior = writes.map((write) => [write.key, pushed.get(write.key)] as const);
   for (const write of writes) {
     setMeta(write.key, { rev: meta()[write.key]?.rev, dirty: at });
     pushed.set(write.key, {
@@ -252,15 +256,22 @@ async function flush(thread: string) {
       ...(write.extras ? { extras: write.extras } : {}),
     });
   }
-  try {
-    const after = await api.writeSharedDrafts(writes);
-    writes.forEach((write, i) => settle(write.key, after[i] ?? null));
-  } catch (e) {
-    console.warn("Couldn't share a draft with the computer:", e);
-    setTimeout(() => schedule(thread), retryMs);
-  } finally {
-    inFlight.delete(thread);
-  }
+  const pending = (async () => {
+    try {
+      const after = await api.writeSharedDrafts(writes);
+      writes.forEach((write, i) => settle(write.key, after[i] ?? null));
+    } catch (e) {
+      for (const [key, before] of prior)
+        if (before) pushed.set(key, before);
+        else pushed.delete(key);
+      console.warn("Couldn't share a draft with the computer:", e);
+      setTimeout(() => schedule(thread), retryMs);
+    } finally {
+      inFlight.delete(thread);
+    }
+  })();
+  inFlight.set(thread, pending);
+  return pending;
 }
 
 /** The computer took this window's write: `draft` is how it stands now. */
@@ -459,6 +470,7 @@ export const useSharedDraft = (composer: string): SharedDraft | undefined =>
 export async function resolveOther(composer: string, drop: boolean) {
   const key = sharedKey(composer);
   const thread = recordOf(key);
+  while (inFlight.has(thread)) await inFlight.get(thread);
   clearTimeout(waiting.get(thread));
   waiting.delete(thread);
   await flush(thread);
