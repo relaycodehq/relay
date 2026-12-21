@@ -3,7 +3,7 @@ import { Text } from "@codemirror/state";
 import { api } from "../../lib/api";
 import { lsp } from "../language-servers/client";
 import { FileDocument } from "./file-document";
-import { syncWithServer, tellServerText } from "./lsp-sync";
+import { flushServerTexts, heardTexts, syncWithServer, tellServerText } from "./lsp-sync";
 
 vi.mock("../language-servers/client", () => ({
   lsp: {
@@ -49,4 +49,13 @@ it("moves the server's copy along when the open file is renamed", async () => {
   expect(lsp.open).toHaveBeenLastCalledWith("/p", "d.ts", "let c;");
   doc.dispose();
   expect(lsp.close).toHaveBeenLastCalledWith("/p", "d.ts");
+});
+
+it("rejects flushServerTexts when syncing any open file fails and clears it from heardTexts", async () => {
+  vi.mocked(lsp.change).mockRejectedValueOnce(new Error("bridge down"));
+  const dirty = Text.of(["const other = 1;"]);
+  await expect(
+    flushServerTexts("/p", [{ path: "other.ts", text: dirty }]),
+  ).rejects.toThrow("Could not sync other.ts before renaming: bridge down");
+  expect(heardTexts("/p").has("other.ts")).toBe(false);
 });

@@ -1,9 +1,10 @@
 import { useState } from "react";
 import type { EditorView } from "@codemirror/view";
+import { lspServerFor } from "../../../shared/language-servers";
 import { lsp } from "../language-servers/client";
-import type { FileDocument } from "./documents";
+import { documents, type FileDocument } from "./documents";
 import { applyRename } from "./lsp-rename-edits";
-import { heardTexts, tellServerText } from "./lsp-sync";
+import { flushServerTexts, heardTexts } from "./lsp-sync";
 import { positionAt } from "./positions";
 import { RenameField } from "./SymbolPicker";
 
@@ -51,7 +52,22 @@ export function useLspRename({
     const { view, pos } = renaming;
     setRenaming({ ...renaming, busy: true });
     try {
-      await tellServerText(where, doc.path, view.state.doc);
+      const server = lspServerFor(doc.path)?.server;
+      const dirty = documents
+        .unsaved()
+        .filter(
+          (open) =>
+            open.source.kind === "project" &&
+            open.source.where === where &&
+            open.path !== doc.path &&
+            open.state &&
+            lspServerFor(open.path)?.server === server,
+        )
+        .map((open) => ({ path: open.path, text: open.state!.doc }));
+      await flushServerTexts(where, [
+        { path: doc.path, text: view.state.doc },
+        ...dirty,
+      ]);
       const asked = heardTexts(where);
       const { line, character } = positionAt(view.state.doc, pos);
       const files = await lsp.rename(where, doc.path, line, character, name);

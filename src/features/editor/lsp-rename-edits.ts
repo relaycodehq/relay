@@ -14,8 +14,9 @@ import { isOutsidePath } from "./lsp-picks";
 type Written = { path: string; head: string; version: string; before: string };
 
 /**
- * The open files edited since the server was asked. Its edits are positioned
- * in the text it was sent (`asked`), so on these they'd land in the wrong places.
+ * The open files edited since the server was asked, or never synced with it.
+ * Its edits are positioned in the text it was sent (`asked`), so on these
+ * they'd land in the wrong places.
  */
 function editedSinceAsked(
   doc: FileDocument,
@@ -33,8 +34,9 @@ function editedSinceAsked(
     .map((file) => file.path)
     .filter((path) => {
       const buffer = bufferOf(path);
+      if (!buffer) return false;
       const sent = asked.get(path);
-      return buffer && sent && !buffer.eq(sent);
+      return !sent || !buffer.eq(sent);
     });
 }
 
@@ -105,6 +107,13 @@ export async function applyRename(
     else if (buffer?.state) open.push({ buffer, file });
     else closed.push(file);
   }
+  // Check open buffers before touching disk, so stale or unsynced buffers
+  // never trigger writes and rollbacks on closed files.
+  const staleBefore = editedSinceAsked(doc, view, files, asked);
+  if (staleBefore.length)
+    throw new Error(
+      `Nothing was renamed: ${staleBefore.join(", ")} changed meanwhile.`,
+    );
   // Writing can fail and editing a buffer can't, so the buffers wait for the disk.
   const written = await writeClosedFiles(where, closed);
   const edited = editedSinceAsked(doc, view, files, asked);

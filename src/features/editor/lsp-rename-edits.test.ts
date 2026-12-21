@@ -4,7 +4,7 @@ import { Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { LspFileEdits } from "../../../shared/language-servers";
 import { api } from "../../lib/api";
-import type { FileDocument } from "./documents";
+import { documents, type FileDocument } from "./documents";
 import { applyRename } from "./lsp-rename-edits";
 
 vi.mock("../../lib/api", () => ({
@@ -15,6 +15,7 @@ vi.mock("../../lib/api", () => ({
 let disk: Map<string, string>;
 
 beforeEach(() => {
+  vi.clearAllMocks();
   disk = new Map([
     ["b.ts", "import { a } from './a';"],
     ["c.ts", "a();"],
@@ -78,13 +79,48 @@ it("puts back the files already written when a later write fails", async () => {
   expect(view.state.sliceDoc()).toBe("export a = 1;");
 });
 
-it("renames nothing when an open buffer changed while the server worked", async () => {
+it("renames nothing and skips disk writes when an open buffer changed beforehand", async () => {
   const view = new EditorView({ doc: "export a = 1;" });
   const before = new Map([["a.ts", Text.of(["// x", "export a = 1;"])]]);
   await expect(applyRename(doc, "w", view, files, before)).rejects.toThrow(
     "changed meanwhile",
   );
+  expect(api.saveProjectFile).not.toHaveBeenCalled();
   expect(disk.get("b.ts")).toBe("import { a } from './a';");
   expect(disk.get("c.ts")).toBe("a();");
   expect(view.state.sliceDoc()).toBe("export a = 1;");
+});
+
+it("rolls back closed files when an open buffer changes while writing disk", async () => {
+  const view = new EditorView({ doc: "export a = 1;" });
+  const before = asked(view);
+  const save = vi.mocked(api.saveProjectFile).getMockImplementation()!;
+  vi.mocked(api.saveProjectFile).mockImplementation(async (...args) => {
+    const result = await save(...args);
+    if (args[1] === "b.ts")
+      view.dispatch({ changes: { from: 0, insert: "// x\n" } });
+    return result;
+  });
+  await expect(applyRename(doc, "w", view, files, before)).rejects.toThrow(
+    "changed meanwhile",
+  );
+  expect(disk.get("b.ts")).toBe("import { a } from './a';");
+  expect(disk.get("c.ts")).toBe("a();");
+});
+
+it("refuses stale edits for another open buffer missing from asked", async () => {
+  const view = new EditorView({ doc: "export a = 1;" });
+  const other = documents.get(doc.source, "b.ts", () => []);
+  try {
+    await vi.waitFor(() => expect(other.state).toBeDefined());
+    await expect(
+      applyRename(doc, "w", view, files, asked(view)),
+    ).rejects.toThrow("b.ts changed meanwhile");
+    expect(api.saveProjectFile).not.toHaveBeenCalled();
+    expect(other.text()).toBe("import { a } from './a';");
+    expect(disk.get("c.ts")).toBe("a();");
+    expect(view.state.sliceDoc()).toBe("export a = 1;");
+  } finally {
+    documents.close(doc.source, "b.ts", true);
+  }
 });

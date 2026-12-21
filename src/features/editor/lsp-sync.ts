@@ -1,4 +1,5 @@
 import type { Text } from "@codemirror/state";
+import { errorMessage } from "../../../shared/error-message";
 import { lspServerFor } from "../../../shared/language-servers";
 import { lsp } from "../language-servers/client";
 import type { FileDocument } from "./documents";
@@ -15,14 +16,39 @@ export const servedBy = (doc: FileDocument) =>
 const heard = new Map<string, Text>();
 const fileKey = (where: string, path: string) => `${where}\0${path}`;
 
-/** Sends the server the text it should answer from, unless it has it. A failure only means it answers from older text. */
-export async function tellServerText(where: string, path: string, text: Text) {
+async function sendServerText(where: string, path: string, text: Text) {
   const key = fileKey(where, path);
   if (heard.get(key) === text) return;
   heard.set(key, text);
-  await lsp.change(where, path, text.toString()).catch(() => {
+  try {
+    await lsp.change(where, path, text.toString());
+  } catch (error) {
     if (heard.get(key) === text) heard.delete(key);
-  });
+    throw error;
+  }
+}
+
+/** Sends the server the text it should answer from, unless it has it. A failure only means it answers from older text. */
+export async function tellServerText(where: string, path: string, text: Text) {
+  await sendServerText(where, path, text).catch(() => {});
+}
+
+/** Sends every listed document's text to the server, failing if any sync fails. */
+export async function flushServerTexts(
+  where: string,
+  open: readonly { path: string; text: Text }[],
+) {
+  await Promise.all(
+    open.map(async ({ path, text }) => {
+      try {
+        await sendServerText(where, path, text);
+      } catch (error) {
+        throw new Error(
+          `Could not sync ${path} before renaming: ${errorMessage(error)}`,
+        );
+      }
+    }),
+  );
 }
 
 /** The text each file of `where` was last sent as, by path: what an answer asked for now is worked out from. */
