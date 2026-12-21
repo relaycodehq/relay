@@ -158,3 +158,104 @@ it("lists every changed file when a saved analysis lacks some", async () => {
     client.clear();
   }
 });
+
+it("keeps grouped order when advanceUnread fetches another page for an incomplete analysis", async () => {
+  const changed = (filename: string) => ({
+    filename,
+    status: "modified",
+    additions: 1,
+    deletions: 0,
+    changes: 1,
+  });
+  const account: Account = {
+    id: "account",
+    server: "https://git.example.invalid",
+    user: { id: 1, login: "me" },
+    persistent: true,
+  };
+  const ref = {
+    owner: "team",
+    name: "repo",
+    number: 9,
+    server: account.server,
+  };
+  vi.mocked(api.pull).mockResolvedValue({
+    ...ref,
+    head: { sha: "head" },
+    merge_base: "base",
+    state: "open",
+    changed_files: 5,
+  } as never);
+  vi.mocked(api.progress).mockResolvedValue(emptyProgress());
+  vi.mocked(api.files).mockImplementation(async (_ref, page) =>
+    page === 1
+      ? {
+          items: [
+            changed("R1.ts"),
+            changed("R2.ts"),
+            changed("G1.ts"),
+            changed("G2.ts"),
+          ],
+          nextPage: 2,
+        }
+      : { items: [changed("R3.ts")], nextPage: null },
+  );
+  vi.mocked(api.triageState).mockResolvedValue({
+    revision: "base:head",
+    status: "complete",
+    result: {
+      files: [changed("G1.ts"), changed("G2.ts")],
+      groups: [
+        { id: "g1", name: "Group", description: "", paths: ["G1.ts", "G2.ts"] },
+      ],
+      ordinary: {},
+    },
+  } as never);
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  const root = createRoot(document.createElement("div"));
+  let selection!: ReturnType<typeof usePullSelection>;
+  let review!: ReturnType<typeof usePullReview>;
+  function Probe() {
+    selection = usePullSelection(ref, null, false);
+    review = usePullReview(selection, account, () => {});
+    return null;
+  }
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Probe />
+        </QueryClientProvider>,
+      ),
+    );
+    await vi.waitFor(async () => {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(review.files.order.map((f) => f.filename)).toEqual([
+        "G1.ts",
+        "G2.ts",
+        "R1.ts",
+        "R2.ts",
+      ]);
+    });
+
+    // Only G2.ts (flat index 3 = grouped start - 1) is unread.
+    const progress = emptyProgress();
+    progress.read = {
+      "R1.ts": "base:head",
+      "R2.ts": "base:head",
+      "G1.ts": "base:head",
+      "R3.ts": "base:head",
+    };
+    await act(async () => {
+      await review.files.advanceUnread("R2.ts", progress);
+    });
+    expect(selection.file).toBe("G2.ts");
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+  }
+});

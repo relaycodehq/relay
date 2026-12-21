@@ -133,6 +133,21 @@ export function useActivityKeys({
   return held;
 }
 
+/** Top-most ancestor of `chatId` in `active`, matching `startedFamilies`. */
+function familyLeadId(active: ChatSummary[], chatId: string | undefined) {
+  if (!chatId) return undefined;
+  const listed = new Map(active.map((c) => [c.id, c]));
+  const passed = new Set([chatId]);
+  let lead: string | undefined;
+  let next = listed.get(chatId)?.startedBy?.chatId;
+  while (next && !passed.has(next)) {
+    lead = next;
+    passed.add(next);
+    next = listed.get(next)?.startedBy?.chatId;
+  }
+  return lead;
+}
+
 /** `settle` on the open thread, and `next-thread` and `prev-thread` through Activity's cards. */
 function useThreadSteps(
   active: ChatSummary[],
@@ -145,8 +160,8 @@ function useThreadSteps(
     if (c && !c.waiting) settle(c);
   });
   const step = (by: 1 | -1) => {
-    // A started thread steps on from its lead's card.
-    const lead = active.find((c) => c.id === chatId)?.startedBy?.chatId;
+    // A started thread (or second opinion on one) steps on from its lead's card.
+    const lead = familyLeadId(active, chatId);
     const at = threads.findIndex((t) => t.id === chatId || t.id === lead);
     threads.at(at < 0 ? (by > 0 ? 0 : -1) : (at + by) % threads.length)?.open();
   };

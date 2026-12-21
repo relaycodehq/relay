@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ChatScope, ChatSummary, Project } from "../../shared/projects";
 import { sameServer } from "../../shared/source-control";
@@ -136,9 +136,15 @@ function useReviewThreadStart(
   const { project, chats, chat, chatId, draftId, pull, panes } = nav;
   const spotNow = useShellSpot(nav);
   const startingReview = useRef(false);
+  const pendingReview = useRef(false);
+  const [retry, setRetry] = useState(0);
 
   async function startReviewThread(ref: PullRef) {
-    if (!project || startingReview.current) return;
+    if (!project) return;
+    if (startingReview.current) {
+      pendingReview.current = true;
+      return;
+    }
     const existing = threadOf(chats.data, ref);
     if (existing) {
       if (!hasDraft(draftId)) {
@@ -171,6 +177,10 @@ function useReviewThreadStart(
       onError(e);
     } finally {
       startingReview.current = false;
+      if (pendingReview.current) {
+        pendingReview.current = false;
+        setRetry((n) => n + 1);
+      }
     }
   }
 
@@ -179,6 +189,8 @@ function useReviewThreadStart(
     if (reviewOpen && pull && !chatId && !chat && chats.data)
       void startReviewThread(pull);
   }, [
+    project?.id,
+    draftId,
     reviewOpen,
     pull?.server,
     pull?.owner,
@@ -187,5 +199,6 @@ function useReviewThreadStart(
     chatId,
     chat?.id,
     !!chats.data,
+    retry,
   ]);
 }

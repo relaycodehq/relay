@@ -45,6 +45,17 @@ export function triaged(
   }
 }
 
+/** The top-level lead whose family `settled` sits under, following multi-hop `startedBy`. */
+function familyLeadId(
+  started: StartedFamilies<ChatSummary>["started"] | undefined,
+  settled: Pick<ChatSummary, "id" | "startedBy">,
+) {
+  if (started)
+    for (const [leadId, children] of started)
+      if (children.some((c) => c.id === settled.id)) return leadId;
+  return settled.startedBy?.chatId;
+}
+
 /**
  * What opens once the open thread `settled` is settled, among Activity's
  * cards: the card that takes its place, the one before when it was last, or
@@ -53,10 +64,15 @@ export function triaged(
  * lead's header does. Undefined when it was the only one.
  */
 export function nextAfterSettle(
-  { top, headers }: Pick<StartedFamilies<ChatSummary>, "top" | "headers">,
+  {
+    top,
+    headers,
+    started,
+  }: Pick<StartedFamilies<ChatSummary>, "top" | "headers"> &
+    Partial<Pick<StartedFamilies<ChatSummary>, "started">>,
   settled: Pick<ChatSummary, "id" | "startedBy">,
 ) {
-  const leadId = settled.startedBy?.chatId;
+  const leadId = familyLeadId(started, settled);
   const cards = top.filter((c) => !headers.has(c.id));
   const lead = cards.find((c) => c.id === leadId);
   if (lead) return lead;

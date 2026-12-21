@@ -26,4 +26,19 @@ describe("sameSpot", () => {
     expect(sameSpot(open, { ...open, draftId: "d2" })).toBe(true);
     expect(sameSpot(open, { ...open, chatId: "c2" })).toBe(false);
   });
+
+  it("distinguishes PR scopes on the same draft when pull is given", () => {
+    const pr1 = { owner: "o", name: "r", number: 1 };
+    const pr2 = { owner: "o", name: "r", number: 2 };
+    expect(sameSpot({ ...draft, pull: pr1 }, { ...draft, pull: pr1 })).toBe(
+      true,
+    );
+    expect(sameSpot({ ...draft, pull: pr1 }, { ...draft, pull: pr2 })).toBe(
+      false,
+    );
+    expect(sameSpot({ ...draft, pull: pr1 }, { ...draft, pull: null })).toBe(
+      false,
+    );
+    expect(sameSpot({ ...draft, pull: pr1 }, draft)).toBe(true);
+  });
 });

@@ -3,6 +3,11 @@ import { projectNameSchema, threadTitleSchema } from "../../shared/projects";
 import { projectGroupNameSchema } from "../../shared/project-folders";
 import "./name-input.css";
 
+type NameSchema =
+  | typeof projectGroupNameSchema
+  | typeof projectNameSchema
+  | typeof threadTitleSchema;
+
 /** Inline name field for naming a group, or renaming a project or thread, in place. */
 export function NameInput({
   label,
@@ -15,10 +20,7 @@ export function NameInput({
 }: {
   label: string;
   initial?: string;
-  schema?:
-    | typeof projectGroupNameSchema
-    | typeof projectNameSchema
-    | typeof threadTitleSchema;
+  schema?: NameSchema;
   placeholder?: string;
   className?: string;
   onSubmit: (name: string) => void;
@@ -65,8 +67,9 @@ export function NameInput({
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
           if (e.key === "Enter") finish(true);
-          if (e.key === "Escape") finish(false);
+          if (e.key === "Escape") { e.stopPropagation(); finish(false); }
         }}
         onBlur={(e) => {
           if (settling.current) {

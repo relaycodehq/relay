@@ -370,3 +370,144 @@ it("creates a fresh PR #32 thread after reviewing an existing PR #31 thread", as
   expect(result().nav.chat?.scope).toEqual({ kind: "pr", ref: pr32 });
   expect(result().nav.panes.layout.open.changes).toBe(true);
 });
+
+it("creates the second PR draft's review thread after switching while the first is in flight", async () => {
+  localStorage.clear();
+  const projectA = {
+    id: "p-race-a",
+    name: "A",
+    repository: { owner: "o", name: "a", server: "https://github.com" },
+  } as Project;
+  const projectB = {
+    id: "p-race-b",
+    name: "B",
+    repository: { owner: "o", name: "b", server: "https://github.com" },
+  } as Project;
+  const pr31 = { owner: "o", name: "a", server: "https://github.com", number: 31 };
+  const pr32 = { owner: "o", name: "b", server: "https://github.com", number: 32 };
+  const byProject = new Map<string, ChatSummary[]>([
+    [projectA.id, []],
+    [projectB.id, []],
+  ]);
+  const first = deferred<ChatSummary>();
+  vi.mocked(api.projectChats).mockImplementation(async (pid) => [
+    ...(byProject.get(pid) ?? []),
+  ]);
+  vi.mocked(api.createProjectChat).mockImplementation(async (pid, scope) => {
+    if (pid === projectA.id) return first.promise;
+    const created = {
+      id: "chat-32-race",
+      projectId: pid,
+      scope,
+      title: "PR #32",
+    } as ChatSummary;
+    byProject.set(pid, [created]);
+    return created;
+  });
+  const view = { clear: vi.fn() } as unknown as ThreadView;
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const result = mount(
+    () => {
+      const nav = useShellNavigation([projectA, projectB], view);
+      const pulls = usePullThreads(nav, vi.fn());
+      return { nav, pulls };
+    },
+    (child) => createElement(QueryClientProvider, { client }, child),
+  );
+  await flush();
+
+  update(() => result().nav.newThreadIn({ kind: "pr", ref: pr31 }));
+  await flush();
+  update(() => result().nav.panes.show("changes"));
+  await flush();
+  expect(api.createProjectChat).toHaveBeenCalledTimes(1);
+
+  // Switch to projectB's PR #32 draft and open Review while PR #31 is still in flight.
+  update(() => result().nav.navigate(projectB, undefined, true));
+  await flush();
+  update(() => result().nav.newThreadIn({ kind: "pr", ref: pr32 }));
+  await flush();
+  update(() => result().nav.panes.show("changes"));
+  await flush();
+
+  const created31 = {
+    id: "chat-31-race",
+    projectId: projectA.id,
+    scope: { kind: "pr", ref: pr31 },
+    title: "PR #31",
+  } as ChatSummary;
+  byProject.set(projectA.id, [created31]);
+  first.resolve(created31);
+  await flush();
+  await flush();
+
+  expect(api.createProjectChat).toHaveBeenCalledWith(projectB.id, {
+    kind: "pr",
+    ref: pr32,
+  });
+  expect(result().nav.chatId).toBe("chat-32-race");
+});
+
+it("doesn't let a late PR #31 thread hijack a draft switched to PR #32", async () => {
+  localStorage.clear();
+  const project = {
+    id: "p-same-draft",
+    name: "Relay",
+    repository: { owner: "o", name: "r", server: "https://github.com" },
+  } as Project;
+  const pr31 = { owner: "o", name: "r", server: "https://github.com", number: 31 };
+  const pr32 = { owner: "o", name: "r", server: "https://github.com", number: 32 };
+  const first = deferred<ChatSummary>();
+  const list: ChatSummary[] = [];
+  vi.mocked(api.projectChats).mockImplementation(async () => [...list]);
+  vi.mocked(api.createProjectChat).mockImplementation(async (pid, scope) => {
+    if (scope.kind === "pr" && scope.ref.number === 31) return first.promise;
+    const created = {
+      id: "chat-32-same",
+      projectId: pid,
+      scope,
+      title: "PR #32",
+    } as ChatSummary;
+    list.push(created);
+    return created;
+  });
+  const view = { clear: vi.fn() } as unknown as ThreadView;
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const result = mount(
+    () => {
+      const nav = useShellNavigation([project], view);
+      const pulls = usePullThreads(nav, vi.fn());
+      return { nav, pulls };
+    },
+    (child) => createElement(QueryClientProvider, { client }, child),
+  );
+  await flush();
+
+  update(() => result().nav.newThreadIn({ kind: "pr", ref: pr31 }));
+  await flush();
+  update(() => result().nav.panes.show("changes"));
+  await flush();
+
+  // Switch the same draft to PR #32 and open Review before PR #31 finishes.
+  update(() => result().nav.newThreadIn({ kind: "pr", ref: pr32 }));
+  await flush();
+  update(() => result().nav.panes.show("changes"));
+  await flush();
+
+  const created31 = {
+    id: "chat-31-same",
+    projectId: project.id,
+    scope: { kind: "pr", ref: pr31 },
+    title: "PR #31",
+  } as ChatSummary;
+  list.push(created31);
+  first.resolve(created31);
+  await flush();
+  await flush();
+
+  expect(result().nav.chatId).toBe("chat-32-same");
+});

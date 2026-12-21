@@ -11,6 +11,26 @@ import { reviewOrder } from "./review-order";
 import type { PullSelection } from "./usePullSelection";
 import type { ReviewTriage } from "./useReviewTriage";
 
+/** Next unread file after `path` in `list`, or from the start when `path` isn't listed. */
+function unreadAfter(
+  list: ChangedFile[],
+  path: string,
+  unread: (entry: ChangedFile) => boolean,
+) {
+  const at = list.findIndex((entry) => entry.filename === path);
+  return list.slice(at < 0 ? 0 : at + 1).find(unread);
+}
+
+/** First unread file before `path` in `list`, or none when `path` isn't listed. */
+function unreadBefore(
+  list: ChangedFile[],
+  path: string,
+  unread: (entry: ChangedFile) => boolean,
+) {
+  const at = list.findIndex((entry) => entry.filename === path);
+  return at > 0 ? list.slice(0, at).find(unread) : undefined;
+}
+
 /**
  * A PR's changed files, a page at a time unless the analysis lists them all,
  * in the order the review goes through them. The open file falls back to the
@@ -90,8 +110,7 @@ export function useReviewFiles(
     const unread = (entry: ChangedFile) =>
       progress.read[entry.filename] !== revision;
     let loaded = order;
-    const start = loaded.findIndex((entry) => entry.filename === path) + 1;
-    let next = loaded.slice(start).find(unread);
+    let next = unreadAfter(loaded, path, unread);
     let hasMore = !listed && files.hasNextPage;
     try {
       while (!next && hasMore) {
@@ -99,16 +118,17 @@ export function useReviewFiles(
         if (request !== navigation.current) return;
         if (page.isError) throw page.error;
         const previousCount = loaded.length;
-        loaded = page.data?.pages.flatMap((p) => p.items) ?? loaded;
+        const raw = page.data?.pages.flatMap((p) => p.items);
+        loaded = raw ? reviewOrder(raw, groups, plain) : loaded;
         hasMore = page.hasNextPage;
         if (hasMore && loaded.length <= previousCount)
           throw new Error(
             "Could not load the next files. Try loading more from the file list.",
           );
-        next = loaded.slice(start).find(unread);
+        next = unreadAfter(loaded, path, unread);
       }
       // At the end, pick up any earlier unread files; stop once the review is complete.
-      next ??= loaded.slice(0, start - 1).find(unread);
+      next ??= unreadBefore(loaded, path, unread);
       if (next && request === navigation.current)
         setFile(next.filename, reveal);
     } catch (error) {

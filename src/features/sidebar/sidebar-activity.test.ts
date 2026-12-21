@@ -94,6 +94,32 @@ describe("nextAfterSettle", () => {
     const last = startedFamilies(active.slice(0, 2), [lead]);
     expect(nextAfterSettle(last, active[1])?.id).toBe("a");
   });
+
+  it("keeps a second opinion on a started thread in its family's position", () => {
+    const a = chat({ id: "a", updated: 9_000 });
+    const lead = chat({ id: "lead", updated: 7_000 });
+    const c = chat({ id: "c", updated: 5_000 });
+    const worker = chat({
+      id: "worker",
+      updated: 8_000,
+      startedBy: { chatId: "lead", agent: "codex" },
+    });
+    const opinion = chat({
+      id: "opinion",
+      updated: 8_500,
+      startedBy: { chatId: "worker", agent: "claude", secondOpinionOn: "m1" },
+    });
+
+    const active = startedFamilies([a, opinion, worker, lead, c]);
+    expect(nextAfterSettle(active, opinion)?.id).toBe("lead");
+
+    const settledLead = chat({ id: "lead", settledAt: 1_000 });
+    const withHeader = startedFamilies([a, opinion, worker, c], [settledLead]);
+    expect(nextAfterSettle(withHeader, opinion)?.id).toBe("c");
+
+    const lastHeader = startedFamilies([a, opinion, worker], [settledLead]);
+    expect(nextAfterSettle(lastHeader, opinion)?.id).toBe("a");
+  });
 });
 
 describe("attention", () => {
