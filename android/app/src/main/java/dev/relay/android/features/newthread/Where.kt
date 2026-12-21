@@ -1,6 +1,9 @@
 package dev.relay.android.features.newthread
 
 import dev.relay.android.features.composer.logic.NewThreadModels
+import dev.relay.android.remote.drafts.DraftStore
+import dev.relay.android.remote.drafts.newDraftProject
+import dev.relay.android.remote.drafts.scratchDraftKey
 import dev.relay.android.remote.model.RemoteChatSummary
 import dev.relay.android.remote.model.RemoteOverview
 import dev.relay.android.remote.model.RemoteProject
@@ -41,6 +44,29 @@ fun startingWhere(overview: RemoteOverview?, asked: Asked): Where? {
 fun availableWhere(picked: Where?, overview: RemoteOverview?, asked: Asked): Where? {
     if (picked == SCRATCH || (picked != null && (overview == null || overview.projects.any { it.id == picked }))) return picked
     return startingWhere(overview, asked)
+}
+
+/** The Scratchpad folder an opened draft already belongs to, if it is one. */
+fun openedScratchProject(overview: RemoteOverview?, draftKey: String?): String? {
+    val id = draftKey?.let(::newDraftProject) ?: return null
+    return id.takeIf { overview?.projects?.any { p -> p.id == id && p.scratch == true } == true }
+}
+
+/** Which draft a new thread writes under for [where], keeping an [opened] draft for that place. */
+fun newThreadDraftKey(
+    drafts: DraftStore,
+    computer: String?,
+    where: Where?,
+    opened: String?,
+    openedScratch: String?,
+): String? {
+    if (computer == null || where == null) return null
+    val project = if (where == SCRATCH) openedScratch else where
+    if (opened != null && project != null && newDraftProject(opened) == project) {
+        drafts.pickNewThread(computer, project, opened)
+        return opened
+    }
+    return if (where == SCRATCH) scratchDraftKey else drafts.newThreadKey(computer, where)
 }
 
 /** shared/chat-activity chatSettled. */

@@ -34,6 +34,11 @@ struct NewThreadView: View {
     }
 
     private var scratch: Bool { projectId == scratchWhere }
+    /// The Scratchpad folder an opened draft already belongs to, if it is one.
+    private var openedScratch: String? {
+        guard let id = opened.flatMap(newDraftProject), connection.project(id)?.scratch == true else { return nil }
+        return id
+    }
 
     private var projects: [RemoteProject] { projectsByUse(connection.overview?.projects ?? [], connection.listed) }
     private var project: RemoteProject? { projects.first { $0.id == projectId } }
@@ -99,7 +104,7 @@ struct NewThreadView: View {
         .onTapGesture { composing = false }
         .safeAreaInset(edge: .bottom) {
             Composer(
-                chatId: nil, projectId: scratch ? scratchId : projectId, draftKey: draftKey, settings: settings,
+                chatId: nil, projectId: scratch ? (openedScratch ?? scratchId) : projectId, draftKey: draftKey, settings: settings,
                 remembered: connection.newThread?.models,
                 placeholder: scratch ? "Ask anything" : "What should we work on?", focused: $composing
             ) { sent in
@@ -161,12 +166,13 @@ struct NewThreadView: View {
         .onChange(of: DraftPlace(computer: connection.active, projectId: projectId), initial: true) { before, now in
             guard let computer = now.computer else { return draftKey = nil }
             let next: String
-            if now.projectId == scratchWhere || now.projectId == nil {
+            let target = now.projectId == scratchWhere ? openedScratch : now.projectId
+            if let opened, let target, newDraftProject(opened) == target {
+                connection.drafts.pickNewThread(computer, target, key: opened)
+                next = opened
+            } else if now.projectId == scratchWhere || now.projectId == nil {
                 // A Scratchpad's draft stays on this phone: the computer keys drafts by project.
                 next = "~scratch"
-            } else if let opened, newDraftProject(opened) == now.projectId {
-                connection.drafts.pickNewThread(computer, now.projectId!, key: opened)
-                next = opened
             } else {
                 next = connection.drafts.newThreadKey(computer, now.projectId!)
             }
@@ -192,7 +198,7 @@ struct NewThreadView: View {
     }
 
     private func scratchFolder() async throws -> String {
-        if let scratchId { return scratchId }
+        if let id = openedScratch ?? scratchId { return id }
         do {
             let id = try await connection.createScratch()
             scratchId = id

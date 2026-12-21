@@ -55,8 +55,6 @@ import dev.relay.android.remote.client.createProjectChat
 import dev.relay.android.remote.client.sendDraft
 import dev.relay.android.remote.client.sendProjectChat
 import dev.relay.android.remote.drafts.Sends
-import dev.relay.android.remote.drafts.newDraftProject
-import dev.relay.android.remote.drafts.scratchDraftKey
 import dev.relay.android.remote.model.ResumeSettings
 import dev.relay.android.remote.outbox.ThreadToMake
 import dev.relay.android.remote.outbox.outboxLink
@@ -125,6 +123,7 @@ private fun NewThreadComposer(route: Route.NewThread, remote: Remote, active: St
     // The desktop's New chat: an unused Scratchpad folder, or a fresh one. One
     // ask per screen, shared with a send that comes before its answer; after a
     // failure only a send or a tap asks again, as each ask may make a folder.
+    val openedScratch = openedScratchProject(overview, route.draftKey)
     var scratchId by remember { mutableStateOf<String?>(null) }
     var scratchError by remember { mutableStateOf<String?>(null) }
     var scratchAsk by remember { mutableStateOf<Deferred<String>?>(null) }
@@ -144,26 +143,19 @@ private fun NewThreadComposer(route: Route.NewThread, remote: Remote, active: St
         return answer
     }
     var askedScratch by remember { mutableStateOf(false) }
-    LaunchedEffect(picked, online) {
-        if (picked != SCRATCH || !online || askedScratch) return@LaunchedEffect
+    val resolvedScratchId = openedScratch ?: scratchId
+    LaunchedEffect(picked, online, resolvedScratchId) {
+        if (picked != SCRATCH || !online || resolvedScratchId != null || askedScratch) return@LaunchedEffect
         askedScratch = true
         askScratch()
     }
-    val projectId = if (picked == SCRATCH) scratchId else picked
+    val projectId = if (picked == SCRATCH) resolvedScratchId else picked
 
     // Each project's new thread keeps a draft of its own, shared with the computer;
     // one picked from the list, maybe started there, opens as it is.
-    fun keyFor(where: Where?): String? {
-        if (active == null || where == null) return null
-        if (where == SCRATCH) return scratchDraftKey
-        val opened = route.draftKey
-        if (opened != null && newDraftProject(opened) == where) {
-            drafts.pickNewThread(active, where, opened)
-            return opened
-        }
-        return drafts.newThreadKey(active, where)
-    }
-    val draftKey = remember(picked, active) { keyFor(picked) }
+    fun keyFor(where: Where?): String? =
+        newThreadDraftKey(drafts, active, where, route.draftKey, openedScratch)
+    val draftKey = remember(picked, active, openedScratch) { keyFor(picked) }
     fun pick(next: Where) {
         val to = keyFor(next)
         // What's written follows the new thread to the project picked for it.
@@ -286,7 +278,7 @@ private fun NewThreadComposer(route: Route.NewThread, remote: Remote, active: St
             open(sent.chatId)
             return true
         }
-        val where = if (where0 == SCRATCH) askScratch().await() else where0
+        val where = if (where0 == SCRATCH) resolvedScratchId ?: askScratch().await() else where0
         val space = workspaceToSend()
         val key = "$where:${space ?: ""}"
         val chat = made?.takeIf { it.first == key }?.second
