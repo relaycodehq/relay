@@ -664,3 +664,25 @@ it("lets the threads it started go on their own, and waits for a turn its agent 
     "Stop the running answer",
   );
 });
+
+it("refuses setAccount on remote, handed-off, or handed-back threads", async () => {
+  const { triaging, kept } = deleting([
+    deletable("live-away", { sentTo: { ...away, live: true } }),
+    deletable("remote-home", { sentTo: { ...away, live: true, home: true } }),
+    deletable("returned", { cameFrom: { ...trip, returnedAt: 2 } }),
+  ]);
+
+  await expect(
+    triaging.setAccount("live-away", "codex", "default"),
+  ).rejects.toThrow("laptop");
+  await expect(
+    triaging.setAccount("remote-home", "codex", "default"),
+  ).rejects.toThrow("laptop");
+  await expect(
+    triaging.setAccount("returned", "codex", "default"),
+  ).rejects.toThrow("laptop");
+
+  expect(kept.get("live-away")!.accounts).toBeUndefined();
+  expect(kept.get("remote-home")!.accounts).toBeUndefined();
+  expect(kept.get("returned")!.accounts).toBeUndefined();
+});

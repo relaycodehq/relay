@@ -406,9 +406,10 @@ export class ThreadTriage {
 
   /** Runs `provider` on another account here, from the thread's next turn. */
   async setAccount(id: string, provider: AccountProvider, account: string) {
+    const chat = await this.core.storage.load(id);
+    assertHere(chat);
     if (accountFor(provider, account) !== account)
       throw new Error("That account is gone.");
-    const chat = await this.core.storage.load(id);
     chat.accounts = { ...chat.accounts, [provider]: account };
     await this.core.storage.save(chat);
     return chatSummary(chat);

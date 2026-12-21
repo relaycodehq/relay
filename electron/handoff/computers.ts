@@ -252,6 +252,7 @@ export class Computers {
         };
         const client = new RemoteClient({
           start: { link, device: computerName(), kind: "computer" },
+          fixedHosts: !!route,
           WebSocket: this.options.WebSocket,
           timeoutMs: this.options.timeoutMs ?? 20_000,
           onPaired: (paired) => {
@@ -465,6 +466,7 @@ export class Computers {
           token,
         },
         WebSocket: this.options.WebSocket,
+        fixedHosts: !!shim,
         timeoutMs: this.options.timeoutMs ?? 20_000,
         slowTimeoutMs: 6 * 60_000,
         ...(route?.kind === "ssh" ? { maxRetryMs: sshRetryMs } : {}),

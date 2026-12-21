@@ -81,6 +81,8 @@ export interface RemoteClientOptions {
   maxRetryMs?: number;
   /** Silence after which a link counts as dead; the desktop ticks every 15s. */
   staleMs?: number;
+  /** Keep the given hosts (e.g. a PipeShim loopback) instead of learning the server's addresses. */
+  fixedHosts?: boolean;
   codec?: Codec;
 }
 
@@ -447,7 +449,7 @@ export class RemoteClient {
     this.bridge = frame.bridge;
     this.streaming.clear();
     this.chats = undefined;
-    const fresh = frame.hosts?.filter(validHost);
+    const fresh = this.options.fixedHosts ? undefined : frame.hosts?.filter(validHost);
     if (frame.t === "paired" && "link" in this.target) {
       const { link } = this.target;
       this.target = {
@@ -460,9 +462,7 @@ export class RemoteClient {
       };
       this.options.onPaired?.(this.target);
     } else if (!("link" in this.target)) {
-      const hosts = fresh?.length
-        ? learnHosts(fresh, host)
-        : this.target.hosts;
+      const hosts = fresh?.length ? learnHosts(fresh, host) : this.target.hosts;
       const changed =
         hosts.join(",") !== this.target.hosts.join(",") ||
         frame.name !== this.target.name;
@@ -479,7 +479,7 @@ export class RemoteClient {
   private watchRoutes() {
     clearInterval(this.betterTimer);
     this.betterTimer = undefined;
-    if (!this.better().length) return;
+    if (this.options.fixedHosts || !this.better().length) return;
     this.betterTimer = setInterval(
       () => this.tryBetter(),
       this.options.betterRouteMs ?? 60_000,
@@ -658,11 +658,11 @@ export class RemoteClient {
     if (
       frame.t === "tick" &&
       frame.hosts &&
+      !this.options.fixedHosts &&
       !("link" in this.target) &&
       this.host
     ) {
-      // A network can change without dropping the wildcard listener or the
-      // existing Tailscale connection. Keep the next connect's routes current.
+      // Keep the next connect's routes current when the network changes.
       const hosts = learnHosts(frame.hosts.filter(validHost), this.host);
       if (hosts.join(",") === this.target.hosts.join(",")) return;
       this.target = { ...this.target, hosts };
@@ -733,9 +733,8 @@ export class RemoteClient {
 
   private sendFrame(frame: ClientFrame) {
     const compact = (this.bridge ?? 0) >= compactBridge;
-    this.socket?.send(
-      sealFrame(this.channel!, frame, compact, this.options.codec ?? jsCodec),
-    );
+    const codec = this.options.codec ?? jsCodec;
+    this.socket?.send(sealFrame(this.channel!, frame, compact, codec));
   }
 
   private drop(reason: string) {

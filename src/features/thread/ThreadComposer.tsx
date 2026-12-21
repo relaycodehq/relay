@@ -192,6 +192,17 @@ function nextGuess(view: ChatMessage[]) {
     : undefined;
 }
 
+/** The paired computer the thread's agents run on, when it isn't this one. */
+export function composerComputer(
+  project: Project,
+  chat: ThreadHandle["chat"],
+) {
+  if (project.computer) return project.computer;
+  if (chat && liveAway(chat))
+    return { id: chat.sentTo!.computerId, name: chat.sentTo!.computer };
+  return undefined;
+}
+
 /**
  * The open conversation's composer, told what the thread is doing: whether
  * its agents are at work, what it waits on, where it works, and what the
@@ -293,11 +304,8 @@ export function ThreadComposer({
         compacting,
       })
     : undefined;
-  const counter = useThreadCounter(
-    chat?.id,
-    root?.id ?? null,
-    context?.provider,
-  );
+  const counter = useThreadCounter(chat?.id, root?.id ?? null, context?.provider);
+  const computer = useSteadyValue(composerComputer(project, chat));
   const keys = useSteadyValue(composerKeys(id, root));
   const { selection, workItem, codeRefs } = attachments;
   // While a thread handed to another computer waits on its setup, the
@@ -365,7 +373,7 @@ export function ThreadComposer({
     <ProjectComposer
       ref={ref}
       projectId={project.id}
-      computer={project.computer}
+      computer={computer}
       files={worktree.where}
       keys={keys}
       conversation={conversation}

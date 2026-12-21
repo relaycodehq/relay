@@ -13,6 +13,9 @@ import { computerName, type Computers } from "./computers";
 
 type SentTo = NonNullable<ChatSummary["sentTo"]>;
 
+/** Matches LiveThreads.statuses()'s 200-id cap per handoffStatus call. */
+const statusBatchSize = 200;
+
 /**
  * How the threads this computer handed off stand on the computers that have
  * them, asked at most every `statusMs`: what the sidebar's cards and
@@ -155,8 +158,11 @@ export class RemoteStatuses {
             const client = await this.computers.connected(c.id);
             if (withInfo) await this.infos.get(c.id, client);
             if (!stale) return;
-            const found = await client.call("handoffStatus", ids);
-            for (const id of ids) this.remember(id, found[id] ?? null);
+            for (let i = 0; i < ids.length; i += statusBatchSize) {
+              const batch = ids.slice(i, i + statusBatchSize);
+              const found = await client.call("handoffStatus", batch);
+              for (const id of batch) this.remember(id, found[id] ?? null);
+            }
           } catch {
             // Offline after all; the last known states stand.
           }
