@@ -14,17 +14,26 @@ export const servedBy = (doc: FileDocument) =>
  * jumps would otherwise copy the whole file across the bridge every time.
  */
 const heard = new Map<string, Text>();
+const inFlight = new Map<string, { text: Text; sending: Promise<void> }>();
 const fileKey = (where: string, path: string) => `${where}\0${path}`;
 
 async function sendServerText(where: string, path: string, text: Text) {
   const key = fileKey(where, path);
-  if (heard.get(key) === text) return;
+  if (heard.get(key) === text) {
+    const pending = inFlight.get(key);
+    if (pending?.text === text) await pending.sending;
+    return;
+  }
   heard.set(key, text);
-  try {
-    await lsp.change(where, path, text.toString());
-  } catch (error) {
+  const sending = lsp.change(where, path, text.toString()).catch((error) => {
     if (heard.get(key) === text) heard.delete(key);
     throw error;
+  });
+  inFlight.set(key, { text, sending });
+  try {
+    await sending;
+  } finally {
+    if (inFlight.get(key)?.sending === sending) inFlight.delete(key);
   }
 }
 
@@ -85,7 +94,9 @@ export function syncWithServer(doc: FileDocument) {
   const close = () => {
     clearTimeout(timer);
     if (!opened) return;
-    heard.delete(fileKey(opened.where, opened.path));
+    const key = fileKey(opened.where, opened.path);
+    heard.delete(key);
+    inFlight.delete(key);
     void lsp.close(opened.where, opened.path).catch(() => {});
     opened = undefined;
   };

@@ -37,16 +37,10 @@ type LspActionsInput = {
  * file's structure. Each answers false when no server covers the file, so the
  * editor falls back to what the project's checks know.
  */
-export function useLspActions({
-  doc,
-  where,
-  enabled,
-  onOpen,
-  onError,
-}: LspActionsInput) {
+export function useLspActions({ doc, where, enabled, onOpen, onError }: LspActionsInput) {
   const statuses = useLspStatus(where);
   const server = lspServerFor(doc.path)?.server;
-  const { show, jump, view } = useLspPicker(onOpen, loadingMessage(statuses, server));
+  const { nextRequest, isCurrent, show, jump, view } = useLspPicker(onOpen, loadingMessage(statuses, server));
   const diagnostics = useLspDiagnostics(where, doc.path, enabled);
   const rename = useLspRename({ doc, where, enabled, onError });
 
@@ -54,23 +48,26 @@ export function useLspActions({
     withPreviews(where, doc, places.map(pickItemAt));
 
   /** ⌥F7, and ⌘-click on a declaration: where it's used, straight there when that's one place. */
-  const usages = async (view: EditorView, pos: number, jumpToOnly: boolean) => {
-    show(USAGES);
+  const usages = async (view: EditorView, pos: number, jumpToOnly: boolean, token = nextRequest()) => {
+    show(USAGES, token);
     const found = await placesAt("references", where, doc.path, view, pos);
+    if (!isCurrent(token)) return;
     const elsewhere = found.filter((place) => !isUnderCaret(place, doc.path, view, pos));
-    if (jumpToOnly && elsewhere.length === 1) return jump(pickItemAt(elsewhere[0]));
-    show({ ...USAGES, items: await itemsWithPreviews(elsewhere) });
+    if (jumpToOnly && elsewhere.length === 1) return jump(pickItemAt(elsewhere[0]), token);
+    show({ ...USAGES, items: await itemsWithPreviews(elsewhere) }, token);
   };
 
   // As in PhpStorm: on a usage it goes to the declaration, on the declaration it lists the usages.
   const definition = async (view: EditorView, pos: number) => {
     if (!enabled) return false;
+    const token = nextRequest();
     const found = await placesAt("definition", where, doc.path, view, pos);
+    if (!isCurrent(token)) return true;
     if (!found.length) return false;
     const onDeclaration = found.length === 1 && isUnderCaret(found[0], doc.path, view, pos);
-    if (onDeclaration) await usages(view, pos, true);
-    else if (found.length === 1) jump(pickItemAt(found[0]));
-    else show({ ...DEFINITIONS, items: await itemsWithPreviews(found) });
+    if (onDeclaration) await usages(view, pos, true, token);
+    else if (found.length === 1) jump(pickItemAt(found[0]), token);
+    else show({ ...DEFINITIONS, items: await itemsWithPreviews(found) }, token);
     return true;
   };
 
@@ -82,8 +79,9 @@ export function useLspActions({
 
   const fileStructure = async () => {
     if (!enabled) return false;
-    show(STRUCTURE);
-    show({ ...STRUCTURE, items: await structureOf(where, doc) });
+    const token = nextRequest();
+    show(STRUCTURE, token);
+    show({ ...STRUCTURE, items: await structureOf(where, doc) }, token);
     return true;
   };
 
@@ -104,13 +102,5 @@ export function useLspActions({
     </>
   );
 
-  return {
-    diagnostics,
-    overlay,
-    definition,
-    references,
-    fileStructure,
-    format,
-    rename: rename.start,
-  };
+  return { diagnostics, overlay, definition, references, fileStructure, format, rename: rename.start };
 }

@@ -75,6 +75,12 @@ describe("pathFilter", () => {
   it("treats regex characters in a name as themselves", () => {
     expect(allows("a+b.ts", "", "a+b.ts", "aab.ts")).toEqual(["a+b.ts"]);
   });
+
+  it("treats invalid bracket ranges like [z-a] as literal brackets instead of throwing", () => {
+    expect(allows("[z-a].ts", "", "[z-a].ts", "a.ts")).toEqual(["[z-a].ts"]);
+    expect(allows("*.ts", "[z-a].ts", "[z-a].ts", "a.ts")).toEqual(["a.ts"]);
+    expect(allows("[9-0].ts", "", "[9-0].ts", "5.ts")).toEqual(["[9-0].ts"]);
+  });
 });
 
 describe("ripgrepExcludeArgs", () => {

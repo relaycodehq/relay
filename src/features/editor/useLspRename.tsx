@@ -53,8 +53,8 @@ export function useLspRename({
     setRenaming({ ...renaming, busy: true });
     try {
       const server = lspServerFor(doc.path)?.server;
-      const dirty = documents
-        .unsaved()
+      const others = documents
+        .all()
         .filter(
           (open) =>
             open.source.kind === "project" &&
@@ -66,7 +66,7 @@ export function useLspRename({
         .map((open) => ({ path: open.path, text: open.state!.doc }));
       await flushServerTexts(where, [
         { path: doc.path, text: view.state.doc },
-        ...dirty,
+        ...others,
       ]);
       const asked = heardTexts(where);
       const { line, character } = positionAt(view.state.doc, pos);

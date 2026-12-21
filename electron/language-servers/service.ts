@@ -78,6 +78,7 @@ interface Entry {
   outside: Set<string>;
   idle?: NodeJS.Timeout;
   holding?: Promise<void>;
+  holdEpoch?: number;
 }
 
 /**
@@ -127,12 +128,11 @@ export class LanguageServers implements Omit<
     owner: object,
   ) {
     const root = await this.deps.root(where);
-    const rootIsFolder = await stat(root).then(
-      (s) => s.isDirectory(),
-      () => false,
-    );
+    const rootIsFolder = await stat(root).then((s) => s.isDirectory(), () => false);
     if (!rootIsFolder) return undefined;
     this.roots.set(where, root);
+    const id = `${this.paths.key(root)}\0${lang.server}`;
+    if (owner === searchHold && !this.entries.has(id)) return undefined;
     const real = await realpath(root).catch(() => root);
     const entry = this.entry(root, real, servers[lang.server]);
     this.attach(entry, where);
@@ -230,17 +230,19 @@ export class LanguageServers implements Omit<
 
   async lspReferences(where: string, path: string, line: number, character: number) {
     const entry = this.find(where, path)?.entry;
-    const open = (file: string, text: string) => this.lspOpen(where, file, text, searchHold);
-    const report = (status: LspServerStatus) => entry?.wheres.forEach((w) => this.report(w, status));
-    if (entry) await holdEveryProject(entry, { open, report, log: this.deps.log });
+    if (entry) {
+      const id = `${this.paths.key(entry.root)}\0${entry.spec.id}`;
+      const active = () => this.entries.get(id) === entry;
+      const open = (file: string, text: string) =>
+        active() ? this.lspOpen(where, file, text, searchHold) : Promise.resolve();
+      const report = (s: LspServerStatus) => entry.wheres.forEach((w) => this.report(w, s));
+      await holdEveryProject(entry, { open, report, active, log: this.deps.log });
+    }
     return this.ask<LspLocation[]>(
       where,
       path,
       "textDocument/references",
-      {
-        position: { line, character },
-        context: { includeDeclaration: true },
-      },
+      { position: { line, character }, context: { includeDeclaration: true } },
       [],
       20_000,
       (result, { entry }) => entry.converter.locations(result),
@@ -320,7 +322,8 @@ export class LanguageServers implements Omit<
   async lspWorkspaceSymbols(where: string, query: string) {
     const root = this.roots.get(where);
     if (!root) return [];
-    const running = [...this.entries.values()].filter((e) => e.root === root);
+    const rootKey = this.paths.key(root);
+    const running = [...this.entries.values()].filter((e) => this.paths.key(e.root) === rootKey);
     const answers = await Promise.allSettled(
       running.map(async (entry) =>
         entry.converter.workspaceSymbols(
@@ -328,24 +331,20 @@ export class LanguageServers implements Omit<
         ),
       ),
     );
-    return answers
-      .flatMap((a) => (a.status === "fulfilled" ? a.value : []))
-      .slice(0, MAX_WORKSPACE_SYMBOLS);
+    return answers.flatMap((a) => (a.status === "fulfilled" ? a.value : [])).slice(0, MAX_WORKSPACE_SYMBOLS);
   }
 
   async lspReadFile(where: string, path: string) {
     const root = this.roots.get(where);
+    const rootKey = root && this.paths.key(root);
     const file = root && this.paths.absolute(root, path);
     const key = file && this.paths.key(file);
     const pointedAt = [...this.entries.values()].some(
-      (e) => e.root === root && key !== undefined && e.outside.has(key),
+      (e) => rootKey !== undefined && this.paths.key(e.root) === rootKey && key !== undefined && e.outside.has(key),
     );
     if (!file || !pointedAt)
       throw new Error("Only a file a language server pointed at can be read.");
-    const { size, isFile } = await stat(file).then((s) => ({
-      size: s.size,
-      isFile: s.isFile(),
-    }));
+    const { size, isFile } = await stat(file).then((s) => ({ size: s.size, isFile: s.isFile() }));
     if (!isFile || size > MAX_READ_BYTES)
       throw new Error("That file is too large to open here.");
     return readFile(file, "utf8");

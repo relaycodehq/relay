@@ -15,6 +15,7 @@ import type {
   LspStatusEvent,
 } from "../../shared/language-servers";
 import type { Resolution } from "./resolve";
+import { servers } from "./registry";
 import { LanguageServers, type LanguageServersDeps } from "./service";
 import { pathsFor } from "./uri";
 
@@ -47,6 +48,7 @@ function setup(
     idleMs?: number;
     resolve?: LanguageServersDeps["resolve"];
     roots?: Record<string, string>;
+    platform?: NodeJS.Platform;
   } = {},
 ) {
   const log = join(tmp, "log.jsonl");
@@ -74,6 +76,7 @@ function setup(
     status: (e) => statuses.push(e),
     diagnostics: (e) => diagnostics.push(e),
     version: "test",
+    platform: over.platform,
     idleMs: over.idleMs,
     timing: {
       settleMs: 30,
@@ -818,6 +821,62 @@ describe("finding the server", () => {
     expect(t.statuses.filter((s) => s.where === OTHER).at(0)).toMatchObject({
       state: "ready",
     });
+  });
+
+  it("matches Windows roots case-insensitively in workspace symbols and outside reads", async () => {
+    const upper = join(tmp, "WinRepo");
+    const lower = join(tmp, "winrepo");
+    await mkdir(upper);
+    // On case-sensitive filesystems (Linux), create a symlink so both paths resolve to the same folder.
+    await symlink(upper, lower).catch(() => {});
+    const t = setup({
+      platform: "win32",
+      roots: { [WHERE]: upper, [OTHER]: lower },
+      env: { FAKE_LSP_OUTSIDE: "file:///C:/Outside/std.rs" },
+    });
+    await t.service.lspOpen(WHERE, "src/main.rs", "fn main() {}");
+    await t.service.lspOpen(OTHER, "src/main.rs", "fn main() {}");
+    await t.ready(WHERE);
+
+    const defs = await t.service.lspDefinition(OTHER, "src/main.rs", 0, 0);
+    expect(defs.some((d) => d.outside)).toBe(true);
+    expect((await t.service.lspWorkspaceSymbols(OTHER, "Foo")).length).toBeGreaterThan(0);
+    await expect(
+      t.service.lspReadFile(OTHER, "C:\\Outside\\std.rs"),
+    ).rejects.not.toThrow("Only a file a language server pointed at can be read.");
+  });
+
+  it("does not spawn a zombie server when the last editor closes mid-holdEveryProject", async () => {
+    await mkdir(join(root, "pkg"), { recursive: true });
+    await writeFile(join(root, "pkg", "a.ts"), "export const a = 1;");
+    await writeFile(join(root, "pkg", "b.ts"), "export const b = 2;");
+    const original = servers.vtsls.oneFilePerProject;
+    let release!: (paths: string[]) => void;
+    const listed = new Promise<void>((res) => {
+      servers.vtsls.oneFilePerProject = () => {
+        res();
+        return new Promise<string[]>((r) => (release = r));
+      };
+    });
+    try {
+      const owner = {};
+      const t = setup({ idleMs: 60 });
+      await t.service.lspOpen(WHERE, "pkg/a.ts", "export const a = 1;", owner);
+      await t.ready(WHERE);
+      expect(await t.startCount()).toBe(1);
+
+      const refs = t.service.lspReferences(WHERE, "pkg/a.ts", 0, 13);
+      await listed;
+      await t.service.lspClose(WHERE, "pkg/a.ts", owner);
+      await vi.waitFor(() => expect(t.states(WHERE)).toContain("stopped"));
+
+      release(["pkg/b.ts"]);
+      await refs;
+      await new Promise((r) => setTimeout(r, 150));
+      expect(await t.startCount()).toBe(1);
+    } finally {
+      servers.vtsls.oneFilePerProject = original;
+    }
   });
 });
 

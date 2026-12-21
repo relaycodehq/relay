@@ -22,12 +22,16 @@ interface HeldServer {
   notices: { forget(key: string): void };
   /** Opening a file of each project, once until the holds are let go. */
   holding?: Promise<void>;
+  /** Bumped on `letGo` so an in-flight load stops opening files or reporting progress. */
+  holdEpoch?: number;
 }
 
 interface Holding {
   open(path: string, text: string): Promise<unknown>;
   /** How the server stands, told to every workspace using it. */
   report(status: LspServerStatus): void;
+  /** False once this server entry has been evicted or stopped. */
+  active?(): boolean;
   log?(line: string): void;
 }
 
@@ -39,16 +43,21 @@ interface Holding {
  */
 export function holdEveryProject(
   server: HeldServer,
-  { open, report, log }: Holding,
+  { open, report, active, log }: Holding,
 ) {
   const listProjects = server.spec.oneFilePerProject;
   if (!listProjects) return Promise.resolve();
+  const epoch = server.holdEpoch ?? 0;
+  const live = () =>
+    (server.holdEpoch ?? 0) === epoch && (active ? active() : true);
   const hold = async (path: string) => {
+    if (!live()) return;
     const text = await readFile(join(server.root, path), "utf8").catch(
       () => undefined,
     );
-    if (text === undefined) return;
+    if (text === undefined || !live()) return;
     await open(path, text);
+    if (!live()) return;
     // Searching while a project still loads finds nothing in it.
     const loaded = server.spec.projectLoaded?.(join(server.root, path));
     if (loaded)
@@ -65,16 +74,16 @@ export function holdEveryProject(
     });
   server.holding ??= listProjects(server.root).then(
     async (paths) => {
-      if (!paths.length) return;
+      if (!live() || !paths.length) return;
       let done = 0;
       loading(done, paths.length);
       await Promise.all(
         paths.map(async (path) => {
           await hold(path);
-          if (++done < paths.length) loading(done, paths.length);
+          if (live() && ++done < paths.length) loading(done, paths.length);
         }),
       );
-      report(server.session.status);
+      if (live()) report(server.session.status);
     },
     (e) =>
       log?.(`${server.spec.id}: couldn't list projects: ${errorMessage(e)}`),
@@ -93,6 +102,7 @@ export function onlyHeldOpen(server: HeldServer) {
 
 /** Closes the files held for searches; the next search opens them again. */
 export function letGo(server: HeldServer) {
+  server.holdEpoch = (server.holdEpoch ?? 0) + 1;
   for (const [key, doc] of server.docs) {
     server.session.close(doc.uri);
     server.notices.forget(key);

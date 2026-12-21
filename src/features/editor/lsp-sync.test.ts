@@ -59,3 +59,23 @@ it("rejects flushServerTexts when syncing any open file fails and clears it from
   ).rejects.toThrow("Could not sync other.ts before renaming: bridge down");
   expect(heardTexts("/p").has("other.ts")).toBe(false);
 });
+
+it("waits for an in-flight lsp.change before flushServerTexts resolves", async () => {
+  let finish!: () => void;
+  vi.mocked(lsp.change).mockImplementationOnce(
+    () => new Promise<void>((resolve) => (finish = resolve)),
+  );
+  const text = Text.of(["const pending = 1;"]);
+  const first = tellServerText("/p", "pending.ts", text);
+  let flushed = false;
+  const flush = flushServerTexts("/p", [{ path: "pending.ts", text }]).then(
+    () => {
+      flushed = true;
+    },
+  );
+  await Promise.resolve();
+  expect(flushed).toBe(false);
+  finish();
+  await Promise.all([first, flush]);
+  expect(flushed).toBe(true);
+});

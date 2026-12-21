@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { OpenTarget } from "./editor-types";
 import { SymbolPicker, type PickItem } from "./SymbolPicker";
 
@@ -18,7 +18,19 @@ export function useLspPicker(
   loadingText?: string,
 ) {
   const [picker, setPicker] = useState<Picker>();
-  const jump = (item: PickItem) => {
+  const request = useRef(0);
+  const nextRequest = () => ++request.current;
+  const isCurrent = (token: number) => token === request.current;
+
+  const show = (next: Picker, token?: number) => {
+    if (token !== undefined && !isCurrent(token)) return;
+    if (token === undefined) request.current++;
+    setPicker(next);
+  };
+
+  const jump = (item: PickItem, token?: number) => {
+    if (token !== undefined && !isCurrent(token)) return;
+    request.current++;
     setPicker(undefined);
     onOpen({
       path: item.path,
@@ -27,6 +39,12 @@ export function useLspPicker(
       outside: item.outside,
     });
   };
+
+  const close = () => {
+    request.current++;
+    setPicker(undefined);
+  };
+
   const view = picker && (
     <SymbolPicker
       title={picker.title}
@@ -34,9 +52,9 @@ export function useLspPicker(
       loading={!picker.items}
       loadingText={loadingText}
       empty={picker.empty}
-      onPick={jump}
-      onClose={() => setPicker(undefined)}
+      onPick={(item) => jump(item)}
+      onClose={close}
     />
   );
-  return { show: setPicker, jump, view };
+  return { nextRequest, isCurrent, show, jump, view };
 }

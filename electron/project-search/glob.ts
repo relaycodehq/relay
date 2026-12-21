@@ -43,6 +43,16 @@ export function parseGlobs(include = "", exclude = ""): Globs {
   };
 }
 
+/** Whether a bracket class like `[a-z]` compiles; reversed ranges like `[z-a]` don't. */
+function validCharClass(pattern: string) {
+  try {
+    new RegExp(pattern);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * A glob as gitignore reads it, which is how ripgrep reads `--glob`: one
  * without a slash matches that name at any depth, one with a slash starts at
@@ -67,12 +77,13 @@ export function globRegExp(glob: string): RegExp {
     } else if (ch === "?") out += "[^/]";
     else if (ch === "[") {
       const end = glob.indexOf("]", i + 2);
-      if (end < 0) out += "\\[";
-      else {
-        const body = glob.slice(i + 1, end).replace(/^!/, "^");
-        out += `[${body.replace(/\\/g, "\\\\")}]`;
+      const body = end < 0 ? undefined : glob.slice(i + 1, end).replace(/^!/, "^");
+      const compiled =
+        body !== undefined ? `[${body.replace(/\\/g, "\\\\")}]` : undefined;
+      if (compiled && validCharClass(compiled)) {
+        out += compiled;
         i = end;
-      }
+      } else out += "\\[";
     } else if (ch === "{") {
       braces++;
       out += "(?:";

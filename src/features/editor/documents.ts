@@ -53,6 +53,11 @@ class DocumentStore {
     this.changed();
   }
 
+  /** Every open document. */
+  all() {
+    return [...this.docs.values()];
+  }
+
   /** Any document with edits not on disk yet. */
   unsaved() {
     return [...this.docs.values()].filter((d) => d.status.dirty || d.status.saving);
