@@ -43,6 +43,10 @@
   --send: #5d8fd6;
   --send-foreground: #fff;
 }
+.project-composer:has(> .seasonal-under[data-decoration="frost"]) {
+  --send: #4f8fc4;
+  --send-foreground: #fff;
+}
 /* The fuse lies where the border was. */
 .project-composer:has(> .seasonal-under[data-decoration="fuse"]) {
   --send: #e0a030;

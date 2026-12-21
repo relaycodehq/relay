@@ -4,19 +4,23 @@ import { X } from "lucide-react";
 import { useAppearance } from "../../lib/appearance";
 import { splitDraftKey } from "../../lib/thread-draft";
 import { setDecorationsOn, useDecoration } from "./decorations";
+import { Frost } from "./frost/frost";
+import { useBreath } from "./frost/useBreath";
 import { Fuse } from "./fuse";
 import { ScenePlayer, wasJustSent } from "./scene-player";
 import type { Decoration } from "./season";
 import { Snow } from "./snow";
 import "./seasonal.css";
 
-const scenes = { snow: Snow, fuse: Fuse };
+const scenes = { snow: Snow, fuse: Fuse, frost: Frost };
 
 const isNewPrompt = (draftKey: string) =>
   !!splitDraftKey(draftKey)?.thread.startsWith("new:");
 
 interface DecorProps {
   draft: { key: string; text: string };
+  /** Owns the composer's dictation. */
+  dictation: object;
 }
 
 /** What the composer it's in wears at this time of year. */
@@ -26,7 +30,11 @@ export function SeasonalDecor(props: DecorProps) {
   return <Decor key={decoration} decoration={decoration} {...props} />;
 }
 
-function Decor({ decoration, draft }: DecorProps & { decoration: Decoration }) {
+function Decor({
+  decoration,
+  draft,
+  dictation,
+}: DecorProps & { decoration: Decoration }) {
   const { key: draftKey, text } = draft;
   const under = useRef<HTMLCanvasElement>(null);
   const over = useRef<HTMLCanvasElement>(null);
@@ -53,6 +61,8 @@ function Decor({ decoration, draft }: DecorProps & { decoration: Decoration }) {
       player.current = null;
     };
   }, [form, decoration, isDark, isBeginning]);
+
+  useBreath(player, dictation, decoration === "frost");
 
   const seen = useRef({ draftKey, text });
   useEffect(() => {

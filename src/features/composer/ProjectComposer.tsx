@@ -373,7 +373,7 @@ const ComposerBody = memo(function ComposerBody({
         }}
       >
         {ultrathink?.on && <UltrathinkRing />}
-        <SeasonalDecor draft={draft} />
+        <SeasonalDecor draft={draft} dictation={sending.dictation} />
         <div className="composer-body">
           <ComposerSlot name="attached" />
           <ComposerAttachmentStrip

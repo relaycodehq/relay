@@ -11,9 +11,9 @@ export function useSeasonalEntry(): SettingEntry {
     section: "Seasonal",
     title: "Seasonal decorations",
     description:
-      "The message box dresses up: snow in December, a lit fuse on New Year's Eve. The × in the message box turns them off too.",
+      "The message box dresses up: snow in December, a lit fuse on New Year's Eve, frost in January. The × in the message box turns them off too.",
     keywords:
-      "season seasonal festive holiday decorations snow winter christmas december new year fireworks fuse composer",
+      "season seasonal festive holiday decorations snow frost ice winter christmas december january new year fireworks fuse composer",
     render: () => (
       <Switch
         label="Seasonal decorations"

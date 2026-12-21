@@ -1,4 +1,5 @@
 import { Edge, type Point } from "./edge";
+import type { BreathMic } from "./frost/breath";
 import { BLEED, type Scene, type Stage } from "./stage";
 
 /** The composer's form hears this event as a message goes out. */
@@ -25,6 +26,7 @@ const FRAME_MS = 15;
  */
 export class ScenePlayer {
   private stage?: Stage;
+  private mic?: BreathMic;
   private isVisible = false;
   private timer = 0;
   private frame = 0;
@@ -85,6 +87,12 @@ export class ScenePlayer {
     this.reducedMotion.removeEventListener("change", this.play);
   }
 
+  /** Hears breath on `mic`, until it's undefined again. */
+  listen(mic: BreathMic | undefined) {
+    this.mic = mic;
+    if (!mic && this.stage) this.scene.breathed?.(this.stage, 0, 0);
+  }
+
   begin() {
     if (!this.reducedMotion.matches) this.scene.begun?.();
   }
@@ -117,6 +125,7 @@ export class ScenePlayer {
     if (holdsStill) return;
     this.timer = window.setInterval(() => {
       if (this.frame) return;
+      this.hear(STEP);
       if (!this.scene.isAtRest) this.paint(STEP);
     }, STEP * 1000);
   };
@@ -132,11 +141,18 @@ export class ScenePlayer {
     const passed = now - this.lastFrame;
     if (passed >= FRAME_MS) {
       this.lastFrame = now;
-      this.paint(Math.min(STEP, passed / 1000));
+      const dt = Math.min(STEP, passed / 1000);
+      this.hear(dt);
+      this.paint(dt);
     }
     this.frame =
       now < this.smoothUntil ? requestAnimationFrame(this.nextFrame) : 0;
   };
+
+  private hear(dt: number) {
+    if (!this.mic || !this.stage) return;
+    this.scene.breathed?.(this.stage, this.mic.read(dt), dt);
+  }
 
   private paint(dt: number) {
     const { stage } = this;

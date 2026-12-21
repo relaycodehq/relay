@@ -76,14 +76,16 @@ test("the composer dresses for the day, and the × and Settings undress it", asy
     await expect(wearing("fuse")).toBeVisible();
     await expect(wearing("snow")).toHaveCount(0);
     await goTo(page, "2027-01-01");
+    await expect(wearing("frost")).toBeVisible();
+    await goTo(page, "2027-02-01");
     await expect(anything).toHaveCount(0);
 
     // The × turns them all off, and leaves the draft alone.
-    await goTo(page, "2027-12-15");
+    await goTo(page, "2027-01-15");
     await page.getByLabel("Turn off seasonal decorations").click();
     await expect(anything).toHaveCount(0);
     await expect(input).toContainText("keep this draft");
-    await goTo(page, "2028-12-01");
+    await goTo(page, "2027-12-01");
     await expect(anything).toHaveCount(0);
     const settings = () =>
       // Not there until the first thing is saved.

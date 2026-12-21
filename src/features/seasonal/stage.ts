@@ -37,6 +37,8 @@ export interface Scene {
   typed?(stage: Stage): void;
   /** The pointer moved to `at`; says whether that disturbed anything. */
   pointed?(stage: Stage, at: Point): boolean;
+  /** Someone breathes on the microphone, from 0 (not at all) to 1. */
+  breathed?(stage: Stage, strength: number, dt: number): void;
   /** Its composer is gone. */
   stop?(): void;
 }
