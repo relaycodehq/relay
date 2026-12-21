@@ -26,6 +26,7 @@ import {
   type SearchFilter,
 } from "./host";
 import { filePair } from "./file-pair";
+import { LineDiscussionCache } from "./github-discussion";
 import { mergedPulls } from "./merged";
 import { githubMerge, githubMergeReadiness } from "./github-merge";
 import { asIssue, searchQuery, type GithubIssue } from "./github-search";
@@ -111,12 +112,8 @@ export class GitHub implements PullHost {
    * A PR's line comments and threads, briefly: GitHub only lists them per PR,
    * and the review pane asks once per review. Writes drop it.
    */
-  private lineDiscussion = new Map<
-    string,
-    {
-      at: number;
-      value: Promise<[GithubReviewComment[], Thread[]]>;
-    }
+  private lineDiscussion = new LineDiscussionCache<
+    [GithubReviewComment[], Thread[]]
   >();
 
   constructor(
@@ -429,56 +426,54 @@ export class GitHub implements PullHost {
 
   private discussionOf(r: PullRef, signal?: AbortSignal) {
     const key = this.pr(r);
-    const known = this.lineDiscussion.get(key);
-    if (known && Date.now() - known.at < 15_000) return known.value;
-    const value = Promise.all([
-      this.all<GithubReviewComment>(`${key}/comments`, signal),
-      this.threads(r),
-    ]);
-    this.lineDiscussion.set(key, { at: Date.now(), value });
-    value.catch(() => this.lineDiscussion.delete(key));
-    if (this.lineDiscussion.size > 20)
-      this.lineDiscussion.delete(this.lineDiscussion.keys().next().value!);
-    return value;
+    return this.lineDiscussion.get(
+      key,
+      () =>
+        Promise.all([
+          this.all<GithubReviewComment>(`${key}/comments`),
+          this.threads(r),
+        ]),
+      signal,
+    );
   }
 
   /** Review threads, which only GraphQL knows; resolving is a thread's, not a comment's. */
   private async threads(r: PullRef): Promise<Thread[]> {
     const threads: Thread[] = [];
     let after: string | null = null;
-    for (let page = 0; page < 20; page++) {
-      type Answer = {
-        repository: {
-          pullRequest: {
-            reviewThreads: {
-              nodes: {
-                id: string;
-                isResolved: boolean;
-                resolvedBy: { login: string; databaseId: number } | null;
-                comments: { nodes: { databaseId: number }[] };
-              }[];
-              pageInfo: { hasNextPage: boolean; endCursor: string | null };
-            };
-          } | null;
+    type ThreadNode = {
+      id: string;
+      isResolved: boolean;
+      resolvedBy: { login: string; databaseId: number } | null;
+      comments: { nodes: { databaseId: number }[] };
+    };
+    type Answer = {
+      repository: {
+        pullRequest: {
+          reviewThreads: {
+            nodes: ThreadNode[];
+            pageInfo: { hasNextPage: boolean; endCursor: string | null };
+          };
         } | null;
-      };
-      const data: Answer = await this.graphql<Answer>(
-        `query($owner: String!, $name: String!, $number: Int!, $after: String) {
-          repository(owner: $owner, name: $name) {
-            pullRequest(number: $number) {
-              reviewThreads(first: 100, after: $after) {
-                nodes {
-                  id isResolved
-                  resolvedBy { login databaseId }
-                  comments(first: 100) { nodes { databaseId } }
-                }
-                pageInfo { hasNextPage endCursor }
-              }
-            }
+      } | null;
+    };
+    const query = `query($owner: String!, $name: String!, $number: Int!, $after: String) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+          reviewThreads(first: 100, after: $after) {
+            nodes { id isResolved resolvedBy { login databaseId } comments(first: 100) { nodes { databaseId } } }
+            pageInfo { hasNextPage endCursor }
           }
-        }`,
-        { owner: r.owner, name: r.name, number: r.number, after },
-      );
+        }
+      }
+    }`;
+    for (let page = 0; page < 20; page++) {
+      const data: Answer = await this.graphql<Answer>(query, {
+        owner: r.owner,
+        name: r.name,
+        number: r.number,
+        after,
+      });
       const found = data.repository?.pullRequest?.reviewThreads;
       if (!found) break;
       threads.push(

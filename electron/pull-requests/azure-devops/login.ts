@@ -70,6 +70,7 @@ export class AzureLogin {
   async account(server: string) {
     try {
       await this.tokens.renew(server);
+      this.clients.delete(server);
       return (await this.require(server)).account;
     } catch (error) {
       if (error instanceof AzureCliSignedOut) return null;

@@ -6,6 +6,8 @@ const az = vi.hoisted(() => ({
   token: "old-login" as string | null,
   /** What a failing `az` prints, other than having no login. */
   failure: undefined as string | undefined,
+  /** Optional gate held on the next `az` invocation. */
+  hold: undefined as Promise<void> | undefined,
   asked: [] as string[][],
 }));
 
@@ -22,20 +24,27 @@ vi.mock("node:child_process", () => ({
     done: (error: Error | null, result?: { stdout: string }) => void,
   ) => {
     az.asked.push(args);
-    if (az.failure)
-      return done(
-        Object.assign(new Error(`Command failed: az\n${az.failure}`), {
-          stderr: az.failure,
+    const snapshot = { token: az.token, failure: az.failure };
+    const gate = az.hold;
+    az.hold = undefined;
+    const finish = () => {
+      if (snapshot.failure)
+        return done(
+          Object.assign(new Error(`Command failed: az\n${snapshot.failure}`), {
+            stderr: snapshot.failure,
+          }),
+        );
+      if (!snapshot.token)
+        return done(new Error("Please run 'az login' to setup account."));
+      done(null, {
+        stdout: JSON.stringify({
+          accessToken: snapshot.token,
+          expires_on: Date.now() / 1000 + 3600,
         }),
-      );
-    if (!az.token)
-      return done(new Error("Please run 'az login' to setup account."));
-    done(null, {
-      stdout: JSON.stringify({
-        accessToken: az.token,
-        expires_on: Date.now() / 1000 + 3600,
-      }),
-    });
+      });
+    };
+    if (gate) void gate.then(finish);
+    else finish();
   },
 }));
 
@@ -45,6 +54,7 @@ const tenant = "11111111-2222-3333-4444-555555555555";
 beforeEach(() => {
   az.token = "old-login";
   az.failure = undefined;
+  az.hold = undefined;
   az.asked = [];
 });
 
@@ -300,4 +310,28 @@ it("asks for an organization's tenant again after an answer without it", async (
   await tokens.renew(org);
   await tokens.token(org);
   expect(az.asked.at(-1)).toEqual(expect.arrayContaining(["--tenant", tenant]));
+});
+
+it("invalidates an in-flight az fetch when renewing, ignoring its stale sign-out", async () => {
+  const { login, tokens } = server();
+  let releaseOld!: () => void;
+  az.token = null;
+  az.hold = new Promise<void>((resolve) => {
+    releaseOld = resolve;
+  });
+
+  const stale = expect(login.require(org)).rejects.toThrow(/az login/);
+  await vi.waitFor(() => expect(az.asked).toHaveLength(1));
+
+  // User signs in externally and clicks Check again while the first `az` is still running.
+  az.token = "bob-login";
+  const checked = await login.account(org);
+  expect(checked).toMatchObject({ user: { login: "bob@example.com" } });
+  expect(az.asked).toHaveLength(2);
+
+  // The stale signed-out `az` finishes late and must neither poison signedOut nor overwrite the token.
+  releaseOld();
+  await stale;
+  expect((await tokens.token(org)).header).toBe("Bearer bob-login");
+  expect(az.asked).toHaveLength(2);
 });

@@ -424,10 +424,15 @@ export async function applyCommitSplit(
         `Made ${made} of ${input.commits.length} commits, then: ${e instanceof Error ? e.message : e}`,
       );
     } finally {
-      const list = [...paths];
-      for (const part of commandLineRuns(list))
-        await git(root, ["reset", "-q", "HEAD", "--", ...part]);
-      await rm(dir, { recursive: true, force: true });
+      try {
+        const list = [...paths];
+        for (const part of commandLineRuns(list))
+          await git(root, ["reset", "-q", "HEAD", "--", ...part]);
+      } catch {
+        // Leave prior errors unmasked; any finished commits are already on HEAD.
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
     }
     return workingTree(root);
   });

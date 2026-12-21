@@ -345,3 +345,124 @@ it("offers every merge method when the repository's settings can't be read", asy
     methods: ["squash", "merge", "rebase"],
   });
 });
+
+it("lets one reviewComments caller abort without cancelling another sharing the cache", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let commentCalls = 0;
+  const client = new GitHub(
+    {
+      id: "https://github.com",
+      server: "https://github.com",
+      user: { id: 1, login: "me" },
+      persistent: true,
+    },
+    "token",
+    async (url) => {
+      const path = new URL(url).pathname;
+      if (path === "/repos/o/r/pulls/7/comments") {
+        commentCalls++;
+        await held;
+        return json([
+          {
+            id: 10,
+            pull_request_review_id: 5,
+            path: "a.ts",
+            side: "RIGHT",
+            line: 2,
+            original_line: 2,
+          },
+        ]);
+      }
+      return json({
+        data: {
+          repository: {
+            pullRequest: {
+              reviewThreads: {
+                nodes: [],
+                pageInfo: { hasNextPage: false, endCursor: null },
+              },
+            },
+          },
+        },
+      });
+    },
+    () => {},
+  );
+
+  const triage = new AbortController();
+  const first = client.reviewComments(ref, 5, triage.signal);
+  const second = client.reviewComments(ref, 5);
+  triage.abort();
+
+  await expect(first).rejects.toThrow(/cancelled/i);
+  release();
+  await expect(second).resolves.toMatchObject([{ id: 10 }]);
+  expect(commentCalls).toBe(1);
+});
+
+it("doesn't let a stale discussion rejection evict a newer cached entry", async () => {
+  let commentCalls = 0;
+  let failFirst!: (error: Error) => void;
+  const client = new GitHub(
+    {
+      id: "https://github.com",
+      server: "https://github.com",
+      user: { id: 1, login: "me" },
+      persistent: true,
+    },
+    "token",
+    async (url, init) => {
+      const path = new URL(url).pathname;
+      if (path === "/repos/o/r/pulls/7/comments") {
+        commentCalls++;
+        if (commentCalls === 1)
+          return new Promise<Response>((_, reject) => {
+            failFirst = reject;
+          });
+        return json([
+          {
+            id: 10,
+            pull_request_review_id: 5,
+            path: "a.ts",
+            side: "RIGHT",
+            line: 2,
+            original_line: 2,
+          },
+        ]);
+      }
+      if (path.endsWith("/replies") && init.method === "POST")
+        return json({ id: 99 });
+      return json({
+        data: {
+          repository: {
+            pullRequest: {
+              reviewThreads: {
+                nodes: [],
+                pageInfo: { hasNextPage: false, endCursor: null },
+              },
+            },
+          },
+        },
+      });
+    },
+    () => {},
+  );
+
+  const stale = client.reviewComments(ref, 5);
+  await client.reply(ref, 10, "replied");
+  await expect(client.reviewComments(ref, 5)).resolves.toMatchObject([
+    { id: 10 },
+  ]);
+  expect(commentCalls).toBe(2);
+
+  failFirst(new Error("boom"));
+  await expect(stale).rejects.toThrow();
+
+  await expect(client.reviewComments(ref, 5)).resolves.toMatchObject([
+    { id: 10 },
+  ]);
+  expect(commentCalls).toBe(2);
+});

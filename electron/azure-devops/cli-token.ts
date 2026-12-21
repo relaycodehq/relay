@@ -58,6 +58,8 @@ export class AzureCliTokens {
   private asking = new Map<string, Promise<string>>();
   /** Bumped by `forget`, so an `az` call that was already running can't store its token. */
   private generation = 0;
+  /** Bumped per tenant by `renew`, so an in-flight `az` for that tenant can't overwrite it. */
+  private tenantGenerations = new Map<string, number>();
   /** Tenants `az` just said it has no login for, so polls don't run it again and again. */
   private signedOut = new Map<
     string,
@@ -66,36 +68,47 @@ export class AzureCliTokens {
 
   constructor(private fetch: Fetch) {}
 
+  private version(tenant: string) {
+    return `${this.generation}:${this.tenantGenerations.get(tenant) ?? 0}`;
+  }
+
   /** Drops every token, as after the sign-in settings changed. */
   forget() {
     this.generation++;
     this.tokens.clear();
     this.tenants.clear();
     this.asking.clear();
+    this.tenantGenerations.clear();
     this.signedOut.clear();
   }
 
   /** Drops `base`'s token, so the next one is asked of `az`'s current login. */
   async renew(base: string) {
     const tenant = await this.tenantOf(base);
+    this.tenantGenerations.set(
+      tenant,
+      (this.tenantGenerations.get(tenant) ?? 0) + 1,
+    );
     this.tokens.delete(tenant);
+    this.asking.delete(tenant);
     this.signedOut.delete(tenant);
   }
 
   /** A token for the organization at `base`, e.g. `https://dev.azure.com/org`. */
   async token(base: string): Promise<AzureCliToken> {
-    const generation = this.generation;
+    const globalGeneration = this.generation;
     const tenant = await this.tenantOf(base);
+    const version = `${globalGeneration}:${this.tenantGenerations.get(tenant) ?? 0}`;
     const known = this.tokens.get(tenant);
     const value =
       known && known.expires - Date.now() > 5 * 60_000
         ? known.value
-        : await this.shared(tenant, generation);
+        : await this.shared(tenant, version);
     return {
       header: `Bearer ${value}`,
       rejected: () => {
         // An old request mustn't discard a newer login, even with the same token.
-        if (generation !== this.generation) return false;
+        if (version !== this.version(tenant)) return false;
         if (this.tokens.get(tenant)?.value !== value) return false;
         this.tokens.delete(tenant);
         return true;
@@ -103,20 +116,20 @@ export class AzureCliTokens {
     };
   }
 
-  private shared(tenant: string, generation: number) {
+  private shared(tenant: string, version: string) {
     const out = this.signedOut.get(tenant);
     if (out && Date.now() - out.at < SIGNED_OUT_FOR)
       return Promise.reject(out.error);
     const running = this.asking.get(tenant);
     if (running) return running;
-    const next = this.ask(tenant, generation).finally(() => {
+    const next = this.ask(tenant, version).finally(() => {
       if (this.asking.get(tenant) === next) this.asking.delete(tenant);
     });
     this.asking.set(tenant, next);
     return next;
   }
 
-  private async ask(tenant: string, generation: number) {
+  private async ask(tenant: string, version: string) {
     const az = await findExecutable("az").catch(() => {
       throw new AzureCliSignedOut(
         "The Azure CLI was not found. Install it and run `az login`, or use a personal access token.",
@@ -154,7 +167,7 @@ export class AzureCliTokens {
           ? `The Azure CLI could not get a token for this organization. Run \`az login --tenant ${tenant}\` in a terminal and try again.`
           : "The Azure CLI could not get a token. Run `az login` in a terminal and try again.",
       );
-      if (generation === this.generation)
+      if (version === this.version(tenant))
         this.signedOut.set(tenant, { at: Date.now(), error });
       throw error;
     }
@@ -163,7 +176,7 @@ export class AzureCliTokens {
       expires_on?: number;
       expiresOn?: string;
     };
-    if (generation === this.generation)
+    if (version === this.version(tenant))
       this.tokens.set(tenant, {
         value: token.accessToken,
         expires: token.expires_on

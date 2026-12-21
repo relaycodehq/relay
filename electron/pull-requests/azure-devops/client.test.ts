@@ -513,3 +513,33 @@ it("follows a completion Azure finishes in the background to how it ended", asyn
     "hasn't completed it yet",
   );
 });
+
+it("follows Azure's nextSkip cursor when paging changed files", async () => {
+  const routes = {
+    "/iterations": () => ({ value: [iteration(2)] }),
+    "/iterations/2/changes@0": () => ({
+      changeEntries: [file("/a.ts"), folder, file("/b.ts")],
+      nextSkip: 3,
+    }),
+    "/iterations/2/changes@3": () => ({ changeEntries: [file("/c.ts")] }),
+    "/Shop/_apis/git/repositories/api/filediffs": () => ({ value: [] }),
+  };
+  const { azure, asked } = client(routes);
+  const page1 = await azure.files(ref, 1);
+  expect(page1.items.map((f) => f.filename)).toEqual(["a.ts", "b.ts"]);
+  expect(page1.nextPage).toBe(2);
+
+  const page2 = await azure.files(ref, 2);
+  expect(page2.items.map((f) => f.filename)).toEqual(["c.ts"]);
+  expect(page2.nextPage).toBeNull();
+  expect(asked.filter((a) => a.includes("/changes"))).toEqual([
+    "/iterations/2/changes@0",
+    "/iterations/2/changes@3",
+  ]);
+
+  // A fresh client asked directly for page 2 walks nextSkip from 0.
+  const fresh = client(routes);
+  expect((await fresh.azure.files(ref, 2)).items.map((f) => f.filename)).toEqual([
+    "c.ts",
+  ]);
+});

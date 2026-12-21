@@ -19,6 +19,7 @@ import type { AzureCliToken } from "../../azure-devops/cli-token";
 import { filePair } from "../file-pair";
 import { HostRequests, responseMessage, type RequestOptions } from "../request";
 import { branchRefs } from "./branches";
+import { IterationFilePages } from "./file-pages";
 import { countLines } from "./line-counts";
 import { azureMerge, azureMergeReadiness } from "./merge";
 import {
@@ -409,6 +410,14 @@ export class AzureDevOps implements PullHost {
   }
 
   private changedCounts = new Map<string, Promise<number>>();
+  private filePages = new IterationFilePages();
+
+  private changesPage(r: PullRef, at: number, top: number, skip: number, signal?: AbortSignal) {
+    return this.request<{ changeEntries: AzChange[]; nextSkip?: number }>(
+      `${this.prPath(r)}/iterations/${at}/changes?$compareTo=0&$top=${top}&$skip=${skip}&${VERSION}`,
+      { signal },
+    );
+  }
 
   /**
    * How many files `files` lists for the iteration, which the review and
@@ -421,12 +430,7 @@ export class AzureDevOps implements PullHost {
       known = (async () => {
         let count = 0;
         for (let skip = 0; ;) {
-          const { data } = await this.request<{
-            changeEntries: AzChange[];
-            nextSkip?: number;
-          }>(
-            `${this.prPath(r)}/iterations/${at.id}/changes?$compareTo=0&$top=1000&$skip=${skip}&${VERSION}`,
-          );
+          const { data } = await this.changesPage(r, at.id, 1000, skip);
           count += data.changeEntries.filter((c) => asChangedFile(c)).length;
           if (!data.nextSkip) return count;
           skip = data.nextSkip;
@@ -481,17 +485,14 @@ export class AzureDevOps implements PullHost {
   ): Promise<Page<ChangedFile>> {
     const { latest } = await this.latestIteration(r, signal);
     if (!latest) return { items: [], nextPage: null };
-    const size = 100;
-    const { data } = await this.request<{
-      changeEntries: AzChange[];
-      nextSkip?: number;
-    }>(
-      `${this.prPath(r)}/iterations/${latest.id}/changes?$compareTo=0&$top=${size}&$skip=${(page - 1) * size}&${VERSION}`,
-      { signal },
+    const { entries, nextPage } = await this.filePages.read(
+      `${this.prPath(r)}@${latest.id}`,
+      page,
+      async (skip) => (await this.changesPage(r, latest.id, 100, skip, signal)).data,
     );
-    const files = data.changeEntries.flatMap((c) => asChangedFile(c) ?? []);
+    const files = entries.flatMap((c) => asChangedFile(c) ?? []);
     await countLines(this, r, latest, files, signal);
-    return { items: files, nextPage: data.nextSkip ? page + 1 : null };
+    return { items: files, nextPage };
   }
 
   /**
@@ -783,12 +784,7 @@ export class AzureDevOps implements PullHost {
   private async trackingIds(r: PullRef, latest: AzIteration) {
     const ids: Record<string, number> = {};
     for (let skip = 0; skip < 20_000;) {
-      const { data } = await this.request<{
-        changeEntries: AzChange[];
-        nextSkip?: number;
-      }>(
-        `${this.prPath(r)}/iterations/${latest.id}/changes?$compareTo=0&$top=2000&$skip=${skip}&${VERSION}`,
-      );
+      const { data } = await this.changesPage(r, latest.id, 2000, skip);
       for (const c of data.changeEntries) {
         const file = asChangedFile(c);
         if (file && c.changeTrackingId) ids[file.filename] = c.changeTrackingId;

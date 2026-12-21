@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentOptions } from "../agents/types";
 import { defaultAISettings } from "../../shared/settings";
@@ -159,4 +160,66 @@ it("gathers changes the model skipped instead of dropping them", () => {
     { message: "", changes: [1, 3], unplaced: true },
   ]);
   expect(parseSplitPlan("I'd split it in two.", [1])).toBeNull();
+});
+
+it("finishes a split and cleans up its temp folder even when index reset fails", async () => {
+  await writeFile(join(root, "other.txt"), "two\n");
+  reply = '{"commits":[{"subject":"Touch other","changes":[1]}]}';
+  const split = await plan();
+  const before = new Set(
+    (await readdir(tmpdir())).filter((n) => n.startsWith("relay-split-")),
+  );
+  await writeFile(join(root, ".git", "index.lock"), "");
+
+  await applyCommitSplit(root, {
+    fingerprint: split.fingerprint,
+    commits: split.commits,
+  });
+
+  expect(git("log", "-1", "--format=%s").trim()).toBe("Touch other");
+  const leaked = (await readdir(tmpdir())).filter(
+    (n) => n.startsWith("relay-split-") && !before.has(n),
+  );
+  expect(leaked).toEqual([]);
+});
+
+it("keeps a partial split's error unmasked and cleans up when index reset fails", async () => {
+  await writeFile(join(root, "other.txt"), "two\n");
+  await writeFile(join(root, "notes.md"), "# Notes\n");
+  reply = JSON.stringify({
+    commits: [
+      { subject: "First", changes: [1] },
+      { subject: "Second", changes: [2] },
+    ],
+  });
+  const split = await plan();
+  const before = new Set(
+    (await readdir(tmpdir())).filter((n) => n.startsWith("relay-split-")),
+  );
+  const hook = join(root, ".git", "hooks", "pre-commit");
+  const marker = join(root, ".git", "hook-once");
+  await writeFile(
+    hook,
+    `#!/bin/sh
+if [ -f "${marker}" ]; then
+  touch "${join(root, ".git", "index.lock")}"
+  echo "hook rejected second commit" >&2
+  exit 1
+fi
+touch "${marker}"
+`,
+  );
+  await chmod(hook, 0o755);
+
+  await expect(
+    applyCommitSplit(root, {
+      fingerprint: split.fingerprint,
+      commits: split.commits,
+    }),
+  ).rejects.toThrow(/Made 1 of 2 commits.*hook rejected second commit/);
+
+  const leaked = (await readdir(tmpdir())).filter(
+    (n) => n.startsWith("relay-split-") && !before.has(n),
+  );
+  expect(leaked).toEqual([]);
 });
