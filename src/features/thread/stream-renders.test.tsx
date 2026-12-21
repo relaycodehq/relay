@@ -134,6 +134,9 @@ vi.mock("../dictation/DictationButton", () => ({
   DictationButton: () => null,
 }));
 
+// The composer wears one by the date, and no test should depend on that.
+vi.mock("../seasonal/SeasonalDecor", () => ({ SeasonalDecor: () => null }));
+
 vi.mock("./AssistantMessage", async (importOriginal) => {
   const original = await importOriginal<typeof import("./AssistantMessage")>();
   return {
