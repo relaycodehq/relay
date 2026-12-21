@@ -216,3 +216,80 @@ it("won't turn on a schedule that has nothing to send", async () => {
     "Write what it should do before turning it on.",
   );
 });
+
+it("retries token-limit cancellation on the next tick when cancel fails once", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const { schedules, chats, answer } = setup();
+    chats.cancel.mockRejectedValueOnce(new Error("transient failure"));
+    await schedules.save(null, input({ tokenLimit: 50_000 }));
+    await vi.advanceTimersByTimeAsync(23 * 60 * MINUTE);
+    answer("chat-1", { status: "streaming", context: { usedTokens: 61_000 } });
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(chats.cancel).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(chats.cancel).toHaveBeenCalledTimes(2);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it("ignores handoff notes and worktree setup rows when following a run's answer", async () => {
+  const { schedules, chats, runs } = setup();
+  let chat!: ProjectChat;
+  const origGet = chats.get;
+  chats.get = async (id: string) => {
+    chat = await origGet(id);
+    return chat;
+  };
+  await schedules.save(null, input({ tokenLimit: 50_000 }));
+  await vi.advanceTimersByTimeAsync(23 * 60 * MINUTE);
+  const { answerTo } = await import("./runs");
+
+  const runMessageId = runs()[0]!.messageId!;
+  const fakeChat = {
+    id: "chat-1",
+    messages: [
+      { id: runMessageId, role: "user", body: "Run", status: "complete" },
+      {
+        id: "handoff-1",
+        role: "assistant",
+        body: "Handoff brief",
+        status: "complete",
+        handoff: { from: "codex", to: "claude" },
+      },
+      {
+        id: "setup-1",
+        role: "assistant",
+        body: "",
+        status: "complete",
+        worktreeCommand: { kind: "setup", command: "npm ci", output: "", exitCode: 0 },
+      },
+      {
+        id: "compact-1",
+        role: "assistant",
+        body: "",
+        status: "complete",
+        compaction: true,
+      },
+      {
+        id: "reload-1",
+        role: "assistant",
+        body: "",
+        status: "complete",
+        reload: {},
+      },
+      {
+        id: "real-answer",
+        role: "assistant",
+        body: "Actual result",
+        status: "streaming",
+        context: { usedTokens: 70_000 },
+      },
+    ],
+  } as unknown as ProjectChat;
+
+  expect(answerTo(fakeChat, runMessageId)?.id).toBe("real-answer");
+});

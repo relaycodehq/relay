@@ -21,6 +21,7 @@ import {
   SECRET_SAVED,
   type SecretRequest,
 } from "../../shared/secret-request";
+import { UncertainSteerError } from "../agents/errors";
 import type { ChatCore } from "./core";
 import { assertHere } from "./handoff";
 import { rememberedSecrets } from "./remembered-secrets";
@@ -281,6 +282,14 @@ export class AsyncQuestions {
       await this.core.storage.save(chat);
       await steer(answer.body, sent.id);
     } catch (error) {
+      if (error instanceof UncertainSteerError) {
+        sent.status = "failed";
+        sent.error = error.message;
+        sent.unread = false;
+        await this.core.storage.save(chat);
+        this.core.emit({ chatId: chat.id, message: structuredClone(sent) });
+        return;
+      }
       chat.messages.splice(chat.messages.indexOf(sent), 1);
       await this.core.storage.save(chat);
       throw error;

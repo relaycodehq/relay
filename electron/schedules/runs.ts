@@ -58,7 +58,17 @@ export function tokensOf(answer: ChatMessage | undefined) {
 export function answerTo(chat: ProjectChat, messageId: string) {
   const at = chat.messages.findIndex((m) => m.id === messageId);
   if (at < 0) return undefined;
-  return chat.messages.slice(at + 1).find((m) => m.role === "assistant" && !m.parentId);
+  return chat.messages
+    .slice(at + 1)
+    .find(
+      (m) =>
+        m.role === "assistant" &&
+        !m.parentId &&
+        !m.handoff &&
+        !m.compaction &&
+        !m.reload &&
+        !m.worktreeCommand,
+    );
 }
 
 /** How a run whose answer ended went; undefined while it's still going. */

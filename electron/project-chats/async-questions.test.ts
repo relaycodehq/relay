@@ -16,6 +16,7 @@ import {
   type ProjectChat,
   type ProjectChatSend,
 } from "../../shared/projects";
+import { UncertainSteerError } from "../agents/errors";
 import {
   AsyncQuestions,
   answerOf,
@@ -449,6 +450,27 @@ describe("a secret request", () => {
     ).rejects.toThrow("The turn ended.");
     expect(f.savedFiles()).toEqual([]);
     expect(f.message.questions![0].answers).toBeUndefined();
+    expect(f.kept()).not.toContain(VALUE);
+  });
+
+  it("keeps the message as failed and leaves the secret file intact on UncertainSteerError", async () => {
+    const f = asked();
+    f.run.steer = vi.fn().mockRejectedValue(new UncertainSteerError());
+    await f.questions.answer("chat", "message", "item", {
+      kind: "secret",
+      value: VALUE,
+    });
+    const [file] = f.savedFiles();
+    expect(file).toBeTruthy();
+    expect(readFileSync(file, "utf8")).toBe(VALUE);
+    expect(f.chat.messages).toHaveLength(2);
+    expect(f.chat.messages[1]).toMatchObject({
+      role: "user",
+      status: "failed",
+      unread: false,
+      error: expect.stringContaining("may have received"),
+    });
+    expect(f.message.questions![0].answers).toEqual({ secret: ["Saved"] });
     expect(f.kept()).not.toContain(VALUE);
   });
 

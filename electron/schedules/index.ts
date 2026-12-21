@@ -246,7 +246,12 @@ export class Schedules {
           !this.overLimit.has(run.id)
         ) {
           this.overLimit.add(run.id);
-          await this.host.chats.cancel(chatId).catch((e) => console.warn("Could not stop a scheduled run:", e));
+          try {
+            await this.host.chats.cancel(chatId);
+          } catch (e) {
+            this.overLimit.delete(run.id);
+            console.warn("Could not stop a scheduled run:", e);
+          }
         }
       }
   }

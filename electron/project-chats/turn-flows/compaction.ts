@@ -111,6 +111,7 @@ export class TurnCompactions {
       !worthCompactingCold(held.usage, Date.now())
     )
       return false;
+    if (this.core.closing()) throw new Error("Relay is closing.");
     await this.queue.add(id, {
       ...input,
       delivery: undefined,
@@ -119,10 +120,22 @@ export class TurnCompactions {
     try {
       await this.now(id, parentId, undefined, "cold");
     } catch (e) {
+      if (this.core.closing()) {
+        await this.dropQueued(id, input.id);
+        throw e;
+      }
       console.warn("Could not compact the cold conversation first:", e);
       await this.queue.drain(id);
     }
     return true;
+  }
+
+  private async dropQueued(id: string, messageId: string) {
+    const chat = await this.core.storage.load(id);
+    const before = chat.queue?.length ?? 0;
+    chat.queue = chat.queue?.filter((q) => q.input.id !== messageId);
+    if ((chat.queue?.length ?? 0) !== before)
+      await this.core.storage.save(chat);
   }
 
   /** Compacts now, for a caller already holding the thread's control. */
@@ -146,9 +159,13 @@ export class TurnCompactions {
       throw new Error(
         `${agentName(provider)} compacts without custom instructions.`,
       );
-    // Quitting began while this looked for the session: one Relay started
-    // unasked waits for the next launch instead of holding up the quit.
-    if (unasked && this.core.closing()) return;
+    // Quitting began while this looked for the session: an idle compaction
+    // waits for the next launch, while a cold one before a user's message
+    // refuses so the message isn't left stranded in the queue.
+    if (unasked && this.core.closing()) {
+      if (unasked === "cold") throw new Error("Relay is closing.");
+      return;
+    }
     const input = sessionInput(chat, provider, this.core.store, parentId);
     const active = this.core.active.claim(id, input, "compaction");
     const { abort } = active;
