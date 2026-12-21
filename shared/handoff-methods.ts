@@ -21,6 +21,7 @@ export const handoffChatMethods = [
   "setLimitResume",
   "stopProjectChatPending",
   "projectChatAgents",
+  "projectChatSwarm",
   "projectChatContext",
   "projectChatAgent",
   "stopProjectChatAgent",

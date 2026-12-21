@@ -1,3 +1,4 @@
+import {swarmHandlers} from "./swarm";
 import { BrowserWindow, ipcMain } from "electron";
 import { z } from "zod";
 import type { ApiMethod } from "../../shared/types";
@@ -85,6 +86,7 @@ export function createDispatch(
     elsewhereHandlers(ctx),
     chatHandlers(ctx),
     chatMediaHandlers(ctx),
+    swarmHandlers(ctx),
     peerMessageHandlers(ctx),
     threadNoteHandlers(ctx),
     deepReviewHandlers(ctx),

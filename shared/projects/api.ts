@@ -1,3 +1,4 @@
+import type { SwarmSnapshot } from "../swarm";
 import type { AgentResponse } from "../agent-modes";
 import type { AgentProvider } from "../agents";
 import type { MergeBranch, MergePlan, MergeResult } from "../branch-merge";
@@ -230,6 +231,10 @@ export interface ProjectChatApi {
   stopProjectChatPending(id: string, pendingId: string): Promise<void>;
   /** The subagents Claude started in the thread's live sessions. */
   projectChatAgents(id: string): Promise<SubagentRun[]>;
+  projectChatSwarm(
+    id: string,
+    parentId?: string,
+  ): Promise<SwarmSnapshot | null>;
   /** What fills the live session's window, counted or estimated; null without one. */
   projectChatContext(
     id: string,

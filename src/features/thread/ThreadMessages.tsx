@@ -1,3 +1,4 @@
+import { Swarm, hasSwarmCall } from "../swarm/Swarm";
 import { useEffect, useMemo, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
@@ -64,6 +65,18 @@ function resumable(
     (lastInput.parentId ?? null) === rootId
     ? last
     : undefined;
+}
+
+function useSetupRefresh(
+  id: string | undefined,
+  setupMark: string | undefined,
+) {
+  const qc = useQueryClient();
+  // Its messages arrive as they're written; how it stands is fetched with the thread.
+  useEffect(() => {
+    if (id && setupMark)
+      void qc.invalidateQueries({ queryKey: chatKey(id), exact: true });
+  }, [id, setupMark]);
 }
 
 function useAnswerMessages(messages: ChatMessage[]) {
@@ -235,13 +248,11 @@ export function ThreadMessages({
     () => (root ? undefined : latestSetup(listed)?.id),
     [root, listed],
   );
-  const qc = useQueryClient();
-  const setupMark = chat?.setupMark;
-  // Its messages arrive as they're written; how it stands is fetched with the thread.
-  useEffect(() => {
-    if (chat && setupMark)
-      void qc.invalidateQueries({ queryKey: chatKey(chat.id), exact: true });
-  }, [setupMark]);
+  useSetupRefresh(chat?.id, chat?.setupMark);
+  const swarmTurn = listed.findLast(hasSwarmCall);
+  const swarm = chat && swarmTurn && (
+    <Swarm chatId={chat.id} turn={swarmTurn} running={running} />
+  );
   const setup = root ? undefined : history.data?.setup;
   // Under the main conversation's last message before it; a side reply isn't on screen.
   const setupAfter =
@@ -317,6 +328,7 @@ export function ThreadMessages({
               <Message
                 key={m.id}
                 message={m}
+                after={m === swarmTurn && swarm}
                 continuation={continuation}
                 continues={!!response && response.parts.at(-1)!.id !== m.id}
                 response={response}
