@@ -18,6 +18,60 @@ import { useProjectList } from "../../lib/workspace-queries";
 
 type Edit = Partial<Omit<ClockifyBlockEdit, "id">>;
 
+const sum = (list: ClockifyBlock[]) =>
+  list.reduce((s, b) => s + b.end - b.start, 0);
+
+function restoreFailedEdits(
+  current: Record<string, Edit>,
+  failed: Record<string, Edit>,
+) {
+  const merged = { ...current };
+  for (const [id, edit] of Object.entries(failed))
+    merged[id] = { ...edit, ...merged[id] };
+  return merged;
+}
+
+function ReviewSummary({
+  review,
+  shown,
+  totals,
+  leftOut,
+  colorOf,
+  nameOf,
+}: {
+  review: Review;
+  shown: ClockifyBlock[];
+  totals: Map<string, number>;
+  leftOut: number;
+  colorOf: (id: string) => string;
+  nameOf: (id: string) => string;
+}) {
+  return (
+    <div className="clockify-review-summary">
+      <p>
+        {clock(review.start)} – {clock(review.end)} ·{" "}
+        {formatDuration(sum(shown))} tracked
+      </p>
+      <ul aria-label="Time per project">
+        {[...totals].map(([id, ms]) => (
+          <li key={id} style={{ ["--c" as string]: colorOf(id) }}>
+            <i aria-hidden />
+            {nameOf(id)}
+            <span>{formatDuration(ms)}</span>
+          </li>
+        ))}
+        {leftOut > 0 && (
+          <li data-empty>
+            <i aria-hidden />
+            Left out
+            <span>{formatDuration(leftOut)}</span>
+          </li>
+        )}
+      </ul>
+    </div>
+  );
+}
+
 /**
  * The day before it goes to Clockify: a calendar column of entries beside
  * the one selected. Moving an edge moves time between entries; the day's
@@ -53,8 +107,6 @@ export function ClockifyReview({
   const index = selected ? shown.indexOf(selected) : -1;
   const unsent = shown.filter((b) => b.clockifyProjectId && !b.submittedId);
   const sent = shown.filter((b) => b.submittedId).length;
-  const sum = (list: ClockifyBlock[]) =>
-    list.reduce((s, b) => s + b.end - b.start, 0);
 
   const nameOf = (id: string) =>
     projects.data?.find((p) => p.id === id)?.name ?? "Clockify project";
@@ -93,15 +145,21 @@ export function ClockifyReview({
     const changed = ids
       .filter((id) => pending.current[id])
       .map((id) => ({ id, ...pending.current[id] }));
-    if (!changed.length) return;
+    if (!changed.length) return true;
+    const failed = Object.fromEntries(
+      changed.map((c) => [c.id, pending.current[c.id]]),
+    );
     const rest = { ...pending.current };
     for (const id of ids) delete rest[id];
     pending.current = rest;
     try {
       qc.setQueryData(clockifyKey, await api.saveClockifyReview(changed));
+      return true;
     } catch (e) {
+      pending.current = restoreFailedEdits(pending.current, failed);
       setError(e);
       await qc.invalidateQueries({ queryKey: clockifyKey });
+      return false;
     } finally {
       setEdits(pending.current);
     }
@@ -111,10 +169,13 @@ export function ClockifyReview({
     setBusy(true);
     setError(undefined);
     try {
-      qc.setQueryData(clockifyKey, await action());
+      const data = await action();
+      if (data !== undefined) qc.setQueryData(clockifyKey, data);
+      return true;
     } catch (e) {
       setError(e);
       await qc.invalidateQueries({ queryKey: clockifyKey });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -148,31 +209,14 @@ export function ClockifyReview({
   });
   return (
     <Modal title={day} onClose={onClose} className="clockify-review">
-      <div className="clockify-review-summary">
-        <p>
-          {clock(review.start)} – {clock(review.end)} ·{" "}
-          {formatDuration(sum(shown))} tracked
-        </p>
-        <ul aria-label="Time per project">
-          {[...totals].map(([id, ms]) => (
-            <li
-              key={id}
-              style={{ ["--c" as string]: projectColor(projects.data, id) }}
-            >
-              <i aria-hidden />
-              {nameOf(id)}
-              <span>{formatDuration(ms)}</span>
-            </li>
-          ))}
-          {leftOut > 0 && (
-            <li data-empty>
-              <i aria-hidden />
-              Left out
-              <span>{formatDuration(leftOut)}</span>
-            </li>
-          )}
-        </ul>
-      </div>
+      <ReviewSummary
+        review={review}
+        shown={shown}
+        totals={totals}
+        leftOut={leftOut}
+        colorOf={(id) => projectColor(projects.data, id)}
+        nameOf={nameOf}
+      />
 
       <div className="clockify-review-body" onKeyDown={onKeyDown}>
         <div className="clockify-review-day">
@@ -229,7 +273,9 @@ export function ClockifyReview({
               className="danger"
               disabled={busy}
               onClick={() =>
-                void run(() => api.discardClockifyReview()).then(onClose)
+                void run(() => api.discardClockifyReview()).then(
+                  (ok) => ok && onClose(),
+                )
               }
             >
               Drop
@@ -261,8 +307,8 @@ export function ClockifyReview({
               disabled={busy}
               onClick={() =>
                 void run(async () => {
-                  await commit(Object.keys(pending.current));
-                  return api.submitClockifyReview();
+                  const ok = await commit(Object.keys(pending.current));
+                  return ok ? api.submitClockifyReview() : undefined;
                 })
               }
             >
@@ -281,7 +327,9 @@ export function ClockifyReview({
               className="primary"
               disabled={busy}
               onClick={() =>
-                void run(() => api.discardClockifyReview()).then(onClose)
+                void run(() => api.discardClockifyReview()).then(
+                  (ok) => ok && onClose(),
+                )
               }
             >
               Done

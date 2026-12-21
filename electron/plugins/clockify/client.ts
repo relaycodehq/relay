@@ -75,17 +75,24 @@ export class ClockifyClient {
     start: number,
     end: number,
   ): Promise<{ id: string; projectId?: string; start: number }[]> {
-    const list = await this.request<
-      { id: string; projectId?: string; timeInterval?: { start?: string } }[]
-    >(
-      "GET",
-      `/workspaces/${encodeURIComponent(workspaceId)}/user/${encodeURIComponent(userId)}/time-entries?start=${iso(start)}&end=${iso(end)}&page-size=${PAGE_SIZE}`,
-    );
-    return list.map((e) => ({
-      id: e.id,
-      projectId: e.projectId,
-      start: seconds(Date.parse(e.timeInterval?.start ?? "")),
-    }));
+    const out: { id: string; projectId?: string; start: number }[] = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const list = await this.request<
+        { id: string; projectId?: string; timeInterval?: { start?: string } }[]
+      >(
+        "GET",
+        `/workspaces/${encodeURIComponent(workspaceId)}/user/${encodeURIComponent(userId)}/time-entries?start=${iso(start)}&end=${iso(end)}&page=${page}&page-size=${PAGE_SIZE}`,
+      );
+      out.push(
+        ...list.map((e) => ({
+          id: e.id,
+          projectId: e.projectId,
+          start: seconds(Date.parse(e.timeInterval?.start ?? "")),
+        })),
+      );
+      if (list.length < PAGE_SIZE) break;
+    }
+    return out;
   }
 
   async addEntry(

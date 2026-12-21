@@ -345,3 +345,93 @@ it("moves a late start back, but never past now or the first pause", async () =>
   const { review } = await plugin.timer("stop");
   expect(review!.start).toBe(DAY);
 });
+
+it("coalesces concurrent submit calls so entries are never posted twice", async () => {
+  const chats = [
+    chat("a1", "pa", [
+      message("user", DAY),
+      message("assistant", DAY, { ended: DAY + 60 * MIN }),
+    ]),
+  ];
+  const { plugin, posted, fetch, at } = await setup(chats);
+  await plugin.timer("start");
+  at(60);
+  await plugin.timer("stop");
+
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const orig = fetch.getMockImplementation()!;
+  let postCount = 0;
+  fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/time-entries") && init?.method === "POST") {
+      if (++postCount === 1) await gate;
+    }
+    return orig(url, init);
+  });
+
+  const first = plugin.submit();
+  await vi.waitFor(() => expect(postCount).toBe(1));
+  const second = plugin.submit();
+  release();
+  await Promise.all([first, second]);
+
+  expect(posted).toHaveLength(1);
+});
+
+it("expands retry lookup bounds to edited blocks and paginates past 200 entries", async () => {
+  const chats = [
+    chat("a1", "pa", [
+      message("user", DAY),
+      message("assistant", DAY, { ended: DAY + 60 * MIN }),
+    ]),
+  ];
+  const { plugin, posted, fail, fetch, at } = await setup(chats);
+  await plugin.timer("start");
+  at(60);
+  const stopped = await plugin.timer("stop");
+  const block = stopped.review!.blocks[0]!;
+  await plugin.saveReview([
+    { id: block.id, start: DAY - 60 * MIN, end: DAY - 10 * MIN },
+  ]);
+
+  const orig = fetch.getMockImplementation()!;
+  const queries: string[] = [];
+  fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url.includes("/user/u1/time-entries")) {
+      queries.push(url);
+      const parsed = new URL(url);
+      const qStart = Date.parse(parsed.searchParams.get("start")!);
+      const qEnd = Date.parse(parsed.searchParams.get("end")!);
+      const page = Number(parsed.searchParams.get("page") ?? "1");
+      const pageSize = Number(parsed.searchParams.get("page-size") ?? "50");
+      const fillers = Array.from({ length: 200 }, (_, i) => ({
+        id: `filler-${i}`,
+        projectId: "other",
+        timeInterval: {
+          start: new Date(DAY + i * 1000).toISOString().replace(".000Z", "Z"),
+        },
+      }));
+      const matching = posted
+        .filter((p) => Date.parse(p.body.end) > qStart && Date.parse(p.body.start) < qEnd)
+        .map((p, i) => ({
+          id: `e${i + 1}`,
+          projectId: p.body.projectId,
+          timeInterval: { start: p.body.start },
+        }));
+      const all = [...fillers, ...matching];
+      return Response.json(all.slice((page - 1) * pageSize, page * pageSize));
+    }
+    return orig(url, init);
+  });
+
+  fail.post = 1;
+  await expect(plugin.submit()).rejects.toThrow("Couldn't reach Clockify");
+  expect(posted).toHaveLength(1);
+
+  await plugin.submit();
+  expect(queries).toHaveLength(2);
+  expect(queries[0]).toContain("start=2026-09-30T07:00:00Z");
+  expect(queries[1]).toContain("page=2");
+  expect(posted).toHaveLength(1);
+  expect(plugin.status().review!.blocks[0]!.submittedId).toBe("e1");
+});

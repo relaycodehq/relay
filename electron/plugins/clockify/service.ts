@@ -47,6 +47,7 @@ export interface ClockifyDeps {
  */
 export class ClockifyPlugin {
   private describing?: AbortController;
+  private submitting?: Promise<ClockifyStatus>;
   private projectsCache?: { key: string; at: number; list: ClockifyProject[] };
   private now: () => number;
 
@@ -370,7 +371,13 @@ export class ClockifyPlugin {
    * a time, saving each as it lands. After a failed attempt it first looks
    * for entries that made it anyway, so a retry never doubles them.
    */
-  async submit() {
+  submit() {
+    return (this.submitting ??= this.submitNow().finally(() => {
+      this.submitting = undefined;
+    }));
+  }
+
+  private async submitNow() {
     this.requireEnabled();
     const review = this.requireReview();
     const workspace = this.workspace();
@@ -382,12 +389,9 @@ export class ClockifyPlugin {
     try {
       if (review.submitError) {
         const user = await client.user();
-        const existing = await client.entries(
-          workspace,
-          user.id,
-          review.start,
-          review.end,
-        );
+        const start = Math.min(review.start, ...pending.map((b) => b.start));
+        const end = Math.max(review.end, ...pending.map((b) => b.end));
+        const existing = await client.entries(workspace, user.id, start, end);
         for (const b of pending) {
           const match = existing.find(
             (e) =>
