@@ -204,6 +204,38 @@ describe("AudioTile", () => {
       "Error",
     );
   });
+
+  it("does not start playback when unmounted before lazy load resolves", async () => {
+    let resolveLoad!: (url: string) => void;
+    const load = vi.fn(
+      () => new Promise<string>((resolve) => (resolveLoad = resolve)),
+    );
+
+    act(() => {
+      root.render(
+        <AudioTile
+          name="late.wav"
+          mimeType="audio/wav"
+          durationSec={12}
+          load={load}
+        />,
+      );
+    });
+
+    const playBtn = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Play late.wav"]',
+    )!;
+    act(() => {
+      playBtn.click();
+    });
+    expect(FakeAudio.instances).toHaveLength(0);
+
+    act(() => root.unmount());
+    resolveLoad("relay-media://late");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(FakeAudio.instances).toHaveLength(0);
+  });
 });
 
 describe("QueuedBody audio", () => {

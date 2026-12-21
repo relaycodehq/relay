@@ -255,3 +255,23 @@ it("keeps the last guess when a decode suddenly hears most of the phrase as noth
   expect(shown.slice(1).every((text) => text.length > 0)).toBe(true);
   await transcriber.stop();
 });
+
+it("does not tight-loop when a partial decode rejects, and resumes on new audio", async () => {
+  let calls = 0;
+  const engine: SpeechEngine = {
+    async decode() {
+      calls++;
+      if (calls === 1) throw new Error("transient onnx error");
+      return { text: "recovered" };
+    },
+  };
+  const transcriber = new Transcriber(engine, () => {});
+  feed(transcriber, chunk(0.4, 0.9));
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  expect(calls).toBe(1);
+
+  feed(transcriber, chunk(0.4, 0.9));
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  expect(calls).toBe(2);
+  expect(await transcriber.stop()).toBe("recovered");
+});

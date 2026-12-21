@@ -55,6 +55,28 @@ const bounced = new Map<string, string>();
 const pagesKey = (pages: { html: string; label?: string }[]) =>
   createHash("sha256").update(JSON.stringify(pages)).digest("hex");
 
+async function inspectPages(
+  look: NonNullable<RenderTools["look"]>,
+  pages: { html: string; label?: string }[],
+  hasVariants: boolean,
+  signal: AbortSignal,
+) {
+  let hung: { error: PageHung; label?: string } | undefined;
+  const looks = await Promise.all(
+    pages.map((p) =>
+      look(p.html, {}, signal).catch((error) => {
+        if (error instanceof PageHung) {
+          hung ??= { error, label: hasVariants ? (p.label ?? "A variant") : undefined };
+          return undefined;
+        }
+        throw error;
+      }),
+    ),
+  );
+  signal.throwIfAborted();
+  return { looks, hung };
+}
+
 export async function answerRenderTool(
   tools: RenderTools,
   chatId: string,
@@ -98,22 +120,14 @@ export async function answerRenderTool(
       ],
     };
   }
+  signal.throwIfAborted();
   const { title, html, variants } = input as RelayToolArgs<"show_html">;
   if (!html === !variants)
     return toolText("Give either html, for one page, or variants.", true);
   const pages = variants ?? [{ html: html!, label: undefined }];
-  let hung: { error: PageHung; label?: string } | undefined;
-  const looks = tools.look
-    ? await Promise.all(
-        pages.map((p) =>
-          tools.look!(p.html, {}, signal).catch((error) => {
-            if (error instanceof PageHung)
-              hung ??= { error, label: variants && (p.label ?? "A variant") };
-            return undefined;
-          }),
-        ),
-      )
-    : [];
+  const { looks, hung } = tools.look
+    ? await inspectPages(tools.look, pages, !!variants, signal)
+    : { looks: [], hung: undefined };
   // Shown, it would keep spinning in the user's thread.
   if (hung) return hungPage(hung.error, hung.label);
   const key = pagesKey(pages);

@@ -45,3 +45,18 @@ it("ends a session whose page closed without cancelling, so the engine can unloa
   );
   expect(busy.at(-1)).toEqual({ type: "busy", busy: false });
 });
+
+it("stops the transcriber and emits no text after cancel", async () => {
+  const page = new FakePort();
+  parent.emit("message", { data: { type: "port" }, ports: [page] });
+  page.emit("message", { data: { type: "start", id: 2 } });
+  page.emit("message", {
+    data: { type: "audio", id: 2, samples: new Float32Array(6400).fill(0.9) },
+  });
+  page.emit("message", { data: { type: "cancel", id: 2 } });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  expect(
+    page.sent.filter((m) => (m as { type?: string }).type === "text"),
+  ).toEqual([]);
+});

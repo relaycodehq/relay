@@ -299,6 +299,10 @@ export class Transcriber {
         },
         () => {
           if (final) phrase.settled = true;
+          else {
+            this.lastPartial = ((performance.now() - started) / 1000) * rate;
+            if (length <= phrase.length) phrase.decoded = length;
+          }
         },
       )
       .finally(() => {

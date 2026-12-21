@@ -108,9 +108,10 @@ function serve(port: MessagePortMain) {
       then(session, async () => {
         const model = await engine!;
         session.detect = model.detector();
-        session.transcriber = new Transcriber(model, (settled, tentative) =>
-          send({ type: "text", id: session.id, settled, tentative }),
-        );
+        session.transcriber = new Transcriber(model, (settled, tentative) => {
+          if (!session.over)
+            send({ type: "text", id: session.id, settled, tentative });
+        });
       });
       return;
     }
@@ -125,6 +126,7 @@ function serve(port: MessagePortMain) {
       );
     else if (request.type === "cancel") {
       session.over = true;
+      void session.transcriber?.stop();
       finish();
     } else if (request.type === "stop") {
       finish();
@@ -142,6 +144,7 @@ function serve(port: MessagePortMain) {
   port.on("close", () => {
     if (!current) return;
     current.over = true;
+    void current.transcriber?.stop();
     finish();
   });
   port.start();

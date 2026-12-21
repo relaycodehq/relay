@@ -88,8 +88,14 @@ export async function startDictation(target: DictationTarget, owner: unknown) {
       throw new Error(
         "Relay isn't allowed to use the microphone. Allow it in System Settings › Privacy & Security › Microphone.",
       );
-    current.port = await openPort();
-    current.port.onmessage = ({ data }: MessageEvent<DictationEvent>) =>
+    if (session !== current) return true;
+    const port = await openPort();
+    if (session !== current) {
+      port.close();
+      return true;
+    }
+    current.port = port;
+    port.onmessage = ({ data }: MessageEvent<DictationEvent>) =>
       receive(current, data);
     send(current, { type: "start", id: current.id });
     current.capture = await startCapture(
@@ -100,7 +106,7 @@ export async function startDictation(target: DictationTarget, owner: unknown) {
     if (session === current) {
       discard(current);
       set({ phase: "idle", error: describe(error) });
-    }
+    } else current.port?.close();
     return true;
   }
   // Cancelled while the microphone was opening.

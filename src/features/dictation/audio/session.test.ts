@@ -84,10 +84,44 @@ it("gives a dictation started right after a cancelled one its own port", async (
   await Promise.all([cancelled, next]);
 
   expect(dictationSnapshot().phase).toBe("listening");
-  const live = [cancelledPort, nextPort].filter((port) => !port.closed);
-  expect(live).toHaveLength(1);
-  expect(live[0].sent[0]).toMatchObject({ type: "start" });
-  expect(live[0].sent[0].id).toBeGreaterThan(cancelledPort.sent[0].id);
+  expect(cancelledPort.closed).toBe(true);
+  expect(cancelledPort.sent).toEqual([]);
+  expect(nextPort.closed).toBe(false);
+  expect(nextPort.sent[0]).toMatchObject({ type: "start" });
+});
+
+it("does not open the microphone when cancelled during startup, and closes the port if capture fails after cancel", async () => {
+  const { api } = await import("../../../lib/api");
+  const { startCapture } = await import("./capture");
+  vi.mocked(startCapture).mockClear();
+  mount(() => useDictationModel());
+  await settle();
+
+  let resolveMic!: (allowed: boolean) => void;
+  vi.mocked(api.dictationMicrophone).mockImplementationOnce(
+    () => new Promise<boolean>((resolve) => (resolveMic = resolve)),
+  );
+  const first = startDictation(target(), "composer");
+  await settle();
+  cancelDictation();
+  resolveMic(true);
+  await first;
+  expect(startCapture).not.toHaveBeenCalled();
+
+  let rejectCapture!: (error: Error) => void;
+  vi.mocked(startCapture).mockImplementationOnce(
+    () => new Promise((_, reject) => (rejectCapture = reject)),
+  );
+  const second = startDictation(target(), "composer");
+  await settle();
+  const port = new FakePort();
+  deliver(port);
+  await settle();
+  cancelDictation();
+  port.closed = false;
+  rejectCapture(new DOMException("busy", "NotReadableError"));
+  await second;
+  expect(port.closed).toBe(true);
 });
 
 function answerStop(port: FakePort, text: string) {

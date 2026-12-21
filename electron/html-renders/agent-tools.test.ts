@@ -86,4 +86,38 @@ describe("show_html", () => {
     expect(r.isError).toBeFalsy();
     expect(show).toHaveBeenCalledOnce();
   });
+
+  it("rethrows aborts from look and does not save or show cancelled renders", async () => {
+    const controller = new AbortController();
+    const show = vi.fn(async () => {});
+    const lookPage = vi.fn(
+      (_html: string, _opts: unknown, sig?: AbortSignal) =>
+        new Promise<PageLook>((_, reject) => {
+          sig?.addEventListener("abort", () => reject(new Error("Cancelled.")), {
+            once: true,
+          });
+        }),
+    );
+    const pending = answerRenderTool(
+      { look: lookPage as unknown as RenderTools["look"], show },
+      "chat-abort",
+      "show_html",
+      { title: "Cancelled", html: "<p>x</p>" },
+      controller.signal,
+    );
+    controller.abort();
+    await expect(pending).rejects.toThrow("Cancelled.");
+    expect(show).not.toHaveBeenCalled();
+
+    await expect(
+      answerRenderTool(
+        { show },
+        "chat-abort-headless",
+        "show_html",
+        { title: "Cancelled", html: "<p>x</p>" },
+        controller.signal,
+      ),
+    ).rejects.toThrow();
+    expect(show).not.toHaveBeenCalled();
+  });
 });

@@ -105,11 +105,14 @@ export class ThreadPages {
     { title, html, detail }: RelayToolArgs<"ask_html">,
     signal: AbortSignal,
   ) {
+    signal.throwIfAborted();
     const look =
       this.options.look &&
-      (await this.options
-        .look(html, {}, signal)
-        .catch((error) => (error instanceof PageHung ? error : undefined)));
+      (await this.options.look(html, {}, signal).catch((error) => {
+        if (error instanceof PageHung) return error;
+        throw error;
+      }));
+    signal.throwIfAborted();
     if (look instanceof PageHung) return hungPage(look);
     const page: HtmlRender = {
       id: randomUUID(),
