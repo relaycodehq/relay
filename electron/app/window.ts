@@ -107,26 +107,30 @@ export class AppWindow {
       make: this.popOutMaker({ width: 1100, height: 900 }),
       changed: (state) => this.send("relay:thread-windows", state),
       pageGone: (win) => hooks.pageGone(win),
-      quitCancelled: () => this.quitCancelled(),
+      quitCancelled: () => this.unloadCancelledQuit(),
       returned: (thread) => this.openThread(thread),
     });
     this.editors = new EditorWindows({
       make: this.popOutMaker({ width: 1200, height: 900 }),
       changed: (state) => this.send("relay:editor-windows", state),
       pageGone: (win) => hooks.pageGone(win),
-      quitCancelled: () => this.quitCancelled(),
+      quitCancelled: () => this.unloadCancelledQuit(),
       main: () => this.win,
       returned: (win) => (win ? showWindow(win) : this.open()),
     });
   }
 
   /**
-   * A window's unsaved-edits prompt kept it open, so Relay isn't quitting:
-   * the windows closed before it, of any kind, save as they move again.
+   * Relay isn't quitting anymore (unsaved-edits veto or failed save + Keep open):
+   * popped windows save as they move again.
    */
-  private quitCancelled() {
+  quitCancelled() {
     this.editors.quitCancelled();
     this.threads.quitCancelled();
+  }
+
+  private unloadCancelledQuit() {
+    this.quitCancelled();
     this.hooks.quitCancelled();
   }
 
@@ -343,7 +347,7 @@ export class AppWindow {
       },
       () => {
         this.closingToQuit = false;
-        this.quitCancelled();
+        this.unloadCancelledQuit();
       },
     );
     this.win = win;

@@ -28,6 +28,7 @@ class FakeWindow extends EventEmitter {
   showInactive = vi.fn();
   setAlwaysOnTop = vi.fn();
   setVisibleOnAllWorkspaces = vi.fn();
+  close = vi.fn(() => this.emit("closed"));
 }
 
 const thread = { projectId: "p", chatId: "c" };
@@ -98,5 +99,19 @@ describe("pinning a popped-out window", () => {
     expect(windows.pin(other as never, true)).toBe(false);
     expect(windows.pinned(other as never)).toBeUndefined();
     expect(other.setAlwaysOnTop).not.toHaveBeenCalled();
+  });
+
+  it("resumes saving popped windows after quitCancelled resets quitting", () => {
+    const windows = poppedThreads();
+    windows.open(thread);
+    expect(windows.closeToQuit()).toBe(true);
+
+    // Failed save + Keep open cancels quit after all windows closed.
+    windows.quitCancelled();
+    const next = { projectId: "p", chatId: "c2" };
+    windows.open(next);
+    expect(stored).toEqual([
+      { ...next, bounds: { x: 10, y: 20, width: 800, height: 600 } },
+    ]);
   });
 });

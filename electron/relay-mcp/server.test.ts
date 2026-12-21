@@ -1,3 +1,4 @@
+import { createConnection } from "node:net";
 import { afterEach, expect, test } from "vitest";
 import {
   relayToken,
@@ -508,4 +509,31 @@ test("lists no empty choice: Gemini refuses every turn that has one among its to
     )
     .map((tool) => tool.name);
   expect(withEmptyChoice).toEqual([]);
+});
+
+test("returns 400 without an unhandled rejection on malformed absolute-form URLs", async () => {
+  const url = await serve(async () => toolText("never"));
+  const port = Number(new URL(url).port);
+  const rejections: unknown[] = [];
+  const onRejection = (reason: unknown) => rejections.push(reason);
+  process.on("unhandledRejection", onRejection);
+  try {
+    const raw = await new Promise<string>((resolve, reject) => {
+      let response = "";
+      const socket = createConnection({ host: "127.0.0.1", port }, () => {
+        socket.write(
+          "POST http://127.0.0.1:99999/mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+        );
+      });
+      socket.on("data", (chunk) => (response += chunk.toString("utf8")));
+      socket.on("end", () => resolve(response));
+      socket.on("error", reject);
+    });
+    expect(raw).toMatch(/^HTTP\/1\.1 400 /);
+    const body = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+    expect(body.error.code).toBe(-32600);
+    expect(rejections).toEqual([]);
+  } finally {
+    process.off("unhandledRejection", onRejection);
+  }
 });

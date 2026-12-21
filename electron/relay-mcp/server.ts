@@ -202,7 +202,12 @@ export function serveRelayTools(port: number, handlers: McpHandlers) {
       });
       res.end(body === undefined ? undefined : JSON.stringify(body));
     };
-    const url = new URL(req.url ?? "/", "http://relay");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://relay");
+    } catch {
+      return send(400, failure(null, -32600, "Invalid request URL."));
+    }
     const pathTools = toolsAt[url.pathname];
     if (!pathTools) return send(404);
     if (req.method !== "POST") return send(405, undefined, { allow: "POST" });

@@ -90,6 +90,7 @@ export class Quit {
     this.confirmed = false;
     this.guardsPassed = false;
     this.requested = false;
+    this.steps.window.quitCancelled();
     const cancelled = [...this.cancellations];
     this.cancellations.clear();
     try {

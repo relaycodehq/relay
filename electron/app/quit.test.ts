@@ -21,7 +21,11 @@ beforeEach(() => {
 });
 
 function fixture(prepare = vi.fn(async () => {})) {
-  const window = { closeToQuit: vi.fn(() => false), open: vi.fn() };
+  const window = {
+    closeToQuit: vi.fn(() => false),
+    open: vi.fn(),
+    quitCancelled: vi.fn(),
+  };
   const shutDown = vi.fn(async () => {});
   const resume = vi.fn();
   const stopping = vi.fn();
@@ -75,6 +79,7 @@ it("reports cancellation when saving fails and Keep open is chosen", async () =>
   expect(shutDown).not.toHaveBeenCalled();
   expect(stopping).not.toHaveBeenCalled();
   expect(resume).toHaveBeenCalledOnce();
+  expect(window.quitCancelled).toHaveBeenCalledOnce();
   expect(window.open).toHaveBeenCalledOnce();
   prepare.mockResolvedValue(undefined);
   quit.restart();

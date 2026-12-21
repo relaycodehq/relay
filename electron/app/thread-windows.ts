@@ -12,6 +12,11 @@ import { PoppedWindows } from "./popped-windows";
  * its thread back in the main window alone.
  */
 export class ThreadWindows extends PoppedWindows<ThreadWindow> {
+  /** Windows asked to return to the main window, cleared if unload is kept. */
+  private returning = new Map<BrowserWindow, ThreadWindow>();
+  /** Windows whose close listener for deferred return is already attached. */
+  private watched = new WeakSet<BrowserWindow>();
+
   constructor(
     private threadHooks: {
       /** A Relay window, not loaded yet; `unloadKept` runs when its unsaved-edits prompt keeps it open. */
@@ -32,7 +37,17 @@ export class ThreadWindows extends PoppedWindows<ThreadWindow> {
         pick: (t) => ({ projectId: t.projectId, chatId: t.chatId }),
         search: threadWindowSearch,
       },
-      threadHooks,
+      {
+        ...threadHooks,
+        make: (bounds, unloadKept) => {
+          let win!: BrowserWindow;
+          win = threadHooks.make(bounds, () => {
+            this.returning.delete(win);
+            unloadKept();
+          });
+          return win;
+        },
+      },
     );
   }
 
@@ -56,13 +71,20 @@ export class ThreadWindows extends PoppedWindows<ThreadWindow> {
     this.window(chatId)?.close();
   }
 
-  /** Closes the thread's window and shows the thread in the main window. */
+  /** Closes the thread's window and shows the thread in the main window once it closes. */
   giveBack(chatId: string) {
     const win = this.window(chatId);
     const thread = this.items().find((t) => t.chatId === chatId);
     if (!win || !thread) return;
-    // Gone from the list first, so the main window doesn't send it back here.
+    this.returning.set(win, thread);
+    if (!this.watched.has(win)) {
+      this.watched.add(win);
+      win.once("closed", () => {
+        const returned = this.returning.get(win);
+        this.returning.delete(win);
+        if (returned) this.threadHooks.returned(returned);
+      });
+    }
     win.close();
-    this.threadHooks.returned(thread);
   }
 }
