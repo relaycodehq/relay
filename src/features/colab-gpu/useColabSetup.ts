@@ -69,6 +69,7 @@ export function useColabSetup(expanded: boolean) {
   const [attempt, setAttempt] = useState<ColabSignInAttempt>();
   const attemptRef = useRef<ColabSignInAttempt | undefined>(undefined);
   attemptRef.current = attempt;
+  const loadedForExpandRef = useRef(false);
 
   async function refresh() {
     setLoading(true);
@@ -83,7 +84,15 @@ export function useColabSetup(expanded: boolean) {
   }
 
   useEffect(() => {
-    if (expanded && !setup && !loading) void refresh();
+    if (!expanded) {
+      loadedForExpandRef.current = false;
+      return;
+    }
+    // Retry only on a fresh expand or manual refresh; otherwise a rejected
+    // status check would re-run every time `loading` flips back to false.
+    if (setup || loading || loadedForExpandRef.current) return;
+    loadedForExpandRef.current = true;
+    void refresh();
   }, [expanded, setup, loading]);
 
   useEffect(() => {
