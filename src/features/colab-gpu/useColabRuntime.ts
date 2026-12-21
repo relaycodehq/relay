@@ -13,8 +13,10 @@ let current: ColabGpuState = { status: "idle" };
 const subscribers = new Set<() => void>();
 let unsubIpc: (() => void) | undefined;
 let hydrated = false;
+let version = 0;
 
 function setSnapshot(next: ColabGpuState) {
+  version += 1;
   current = next;
   for (const listener of subscribers) listener();
 }
@@ -26,10 +28,13 @@ function subscribeStore(listener: () => void): () => void {
   }
   if (!hydrated) {
     hydrated = true;
+    const expected = version;
     void api
       .colabGpuState?.()
       .then((initial) => {
-        if (initial) setSnapshot(initial);
+        if (initial && version === expected && subscribers.size > 0) {
+          setSnapshot(initial);
+        }
       })
       .catch(() => {});
   }
@@ -39,6 +44,7 @@ function subscribeStore(listener: () => void): () => void {
       unsubIpc();
       unsubIpc = undefined;
       hydrated = false;
+      version += 1;
     }
   };
 }

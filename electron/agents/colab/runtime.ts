@@ -63,6 +63,7 @@ export class ColabGpuRuntime {
   private meta?: ActiveRunMeta;
   private billingLikely = false;
   private activeJob?: Promise<void>;
+  private stopping?: Promise<ColabGpuState>;
   private activeTurns = 0;
   private idleTimer?: ReturnType<typeof setTimeout>;
   private idleStopAt?: number;
@@ -186,6 +187,20 @@ export class ColabGpuRuntime {
     });
   }
 
+  private async stopTunnel(): Promise<void> {
+    const tunnel = this.tunnel;
+    this.tunnel = undefined;
+    await tunnel?.stop();
+  }
+
+  private trackJob(job: Promise<void>): Promise<void> {
+    this.activeJob = job;
+    void job.finally(() => {
+      if (this.activeJob === job) this.activeJob = undefined;
+    });
+    return job;
+  }
+
   async start(options: ColabGpuStartOptions): Promise<ColabGpuState> {
     if (
       this.current.status === "starting" ||
@@ -193,13 +208,6 @@ export class ColabGpuRuntime {
       this.current.status === "stopping"
     ) {
       return this.current;
-    }
-
-    const cliPath = await findColabCli();
-    if (!cliPath) {
-      throw new Error(
-        "google-colab-cli is not installed. Install it first in Labs.",
-      );
     }
 
     const tierInfo = COLAB_TIERS[options.tier];
@@ -213,22 +221,38 @@ export class ColabGpuRuntime {
       openCodeModelId: colabOpenCodeModelId(tierInfo.modelName),
       startedAt: Date.now(),
     };
+    const controller = new AbortController();
     this.meta = meta;
     this.logs = [];
     this.billingLikely = false;
     this.clearIdleTimer();
-    await this.tunnel?.stop();
-    this.tunnel = undefined;
-
-    const controller = new AbortController();
     this.abortController = controller;
     this.setPhase("allocating", "Checking Colab G4 session…");
 
-    const job = this.runStartSequence(cliPath, meta, controller.signal);
-    this.activeJob = job;
-    void job.finally(() => {
-      if (this.activeJob === job) this.activeJob = undefined;
+    const cliPath = await findColabCli().catch((error) => {
+      if (!controller.signal.aborted && this.abortController === controller) {
+        this.abortController = undefined;
+        this.meta = undefined;
+        this.emit({ status: "idle" });
+      }
+      throw error;
     });
+    if (controller.signal.aborted) return this.current;
+    if (!cliPath) {
+      if (this.abortController === controller) {
+        this.abortController = undefined;
+        this.meta = undefined;
+        this.emit({ status: "idle" });
+      }
+      throw new Error(
+        "google-colab-cli is not installed. Install it first in Labs.",
+      );
+    }
+
+    await this.stopTunnel();
+    if (controller.signal.aborted) return this.current;
+
+    this.trackJob(this.runStartSequence(cliPath, meta, controller.signal));
     return this.current;
   }
 
@@ -243,10 +267,16 @@ export class ColabGpuRuntime {
       onLog: (line: string) => this.appendLog(line),
       lastLog: () => this.logs.at(-1),
     };
+    let allocated = false;
     try {
       const keyPath = await ensureColabSshKey();
-      await ensureG4Session(cliPath, meta.session, signal, cb);
+      if (signal.aborted) return;
+      // Mark billing as possibly active before spawning `colab new` so an
+      // abort mid-allocation cannot mask a failed `colab stop`.
       this.billingLikely = true;
+      await ensureG4Session(cliPath, meta.session, signal, cb);
+      allocated = true;
+      if (signal.aborted) return;
 
       this.setPhase("building", "Connecting to Colab G4 over SSH…");
       await runRemoteProvision({
@@ -258,11 +288,13 @@ export class ColabGpuRuntime {
         signal,
         cb,
       });
+      if (signal.aborted) return;
 
       this.setPhase("tunneling", `Opening SSH tunnel on 127.0.0.1:${meta.port}…`);
       await this.connectTunnel(cliPath, keyPath, meta, signal);
     } catch (error) {
       if (signal.aborted) return;
+      this.billingLikely = allocated;
       this.clearIdleTimer();
       const message =
         error instanceof Error ? error.message : "Failed to start Colab G4.";
@@ -271,7 +303,7 @@ export class ColabGpuRuntime {
         status: "error",
         message,
         session: meta.session,
-        billingActive: this.billingLikely,
+        billingActive: allocated,
         logs: this.logs,
       });
     }
@@ -292,7 +324,7 @@ export class ColabGpuRuntime {
       signal,
       onLog: (line) => this.appendLog(line),
       onDrop: (reason) => {
-        if (this.tunnel !== handle) return;
+        if (signal.aborted || this.tunnel !== handle) return;
         this.tunnel = undefined;
         this.appendLog(`[tunnel] Dropped: ${reason}`);
         this.emit({
@@ -306,8 +338,18 @@ export class ColabGpuRuntime {
       },
     });
 
+    if (signal.aborted) {
+      await handle.stop().catch(() => {});
+      return;
+    }
+
     this.tunnel = handle;
     const sync = await this.syncOpenCodeRegistration(endpoint, meta);
+    if (signal.aborted) {
+      if (this.tunnel === handle) this.tunnel = undefined;
+      await handle.stop().catch(() => {});
+      return;
+    }
     this.appendLog(
       sync.synced
         ? `[opencode] Registered ${meta.openCodeModelId}`
@@ -354,37 +396,57 @@ export class ColabGpuRuntime {
     if (this.current.status !== "tunnel-dropped" || !this.meta) {
       return this.current;
     }
-    const cliPath = await findColabCli();
-    if (!cliPath) throw new Error("google-colab-cli is not installed.");
-    const keyPath = await ensureColabSshKey();
+    const meta = this.meta;
     const controller = new AbortController();
     this.abortController = controller;
-    const meta = this.meta;
     this.setPhase(
       "tunneling",
       `Reconnecting SSH tunnel on 127.0.0.1:${meta.port}…`,
     );
 
-    try {
-      await this.connectTunnel(cliPath, keyPath, meta, controller.signal);
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        const message =
-          error instanceof Error ? error.message : "Couldn't reconnect tunnel.";
-        this.emit({
-          status: "tunnel-dropped",
-          ...meta,
-          idleStopAt: this.idleStopAt,
-          endpoint: `http://127.0.0.1:${meta.port}/v1`,
-          message,
-          logs: this.logs,
-        });
-      }
-    }
+    const job = this.trackJob(
+      this.runReconnectSequence(meta, controller.signal),
+    );
+    await job;
     return this.current;
   }
 
-  async stop(): Promise<ColabGpuState> {
+  private async runReconnectSequence(
+    meta: ActiveRunMeta,
+    signal: AbortSignal,
+  ): Promise<void> {
+    try {
+      const cliPath = await findColabCli();
+      if (signal.aborted) return;
+      if (!cliPath) throw new Error("google-colab-cli is not installed.");
+      const keyPath = await ensureColabSshKey();
+      if (signal.aborted) return;
+      await this.connectTunnel(cliPath, keyPath, meta, signal);
+    } catch (error) {
+      if (signal.aborted) return;
+      const message =
+        error instanceof Error ? error.message : "Couldn't reconnect tunnel.";
+      this.emit({
+        status: "tunnel-dropped",
+        ...meta,
+        idleStopAt: this.idleStopAt,
+        endpoint: `http://127.0.0.1:${meta.port}/v1`,
+        message,
+        logs: this.logs,
+      });
+    }
+  }
+
+  stop(): Promise<ColabGpuState> {
+    if (this.stopping) return this.stopping;
+    const job = this.runStopSequence().finally(() => {
+      if (this.stopping === job) this.stopping = undefined;
+    });
+    this.stopping = job;
+    return job;
+  }
+
+  private async runStopSequence(): Promise<ColabGpuState> {
     const session = this.meta?.session ?? DEFAULT_COLAB_SESSION;
     const startedAt = this.meta?.startedAt;
 
@@ -393,9 +455,9 @@ export class ColabGpuRuntime {
     this.abortController = undefined;
 
     this.emit({ status: "stopping", session, startedAt, logs: this.logs });
-    await this.tunnel?.stop();
-    this.tunnel = undefined;
+    await this.stopTunnel();
     await this.activeJob?.catch(() => {});
+    await this.stopTunnel();
 
     const cliPath = await findColabCli();
     if (cliPath) {

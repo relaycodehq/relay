@@ -296,4 +296,163 @@ describe("ColabGpuRuntime", () => {
     const calls = await readFile(logFile, "utf8");
     expect(calls).toContain("stop -s glm53");
   });
+
+  it("serializes concurrent start() calls so only one allocation runs", async () => {
+    const countFile = join(root, "double-start-count.txt");
+    process.env.COLAB_BIN = await writeExec(
+      "fake-colab-double",
+      `
+      const fs = require("node:fs");
+      const cmd = process.argv[2];
+      if (cmd === "status") process.exit(1);
+      if (cmd === "new") {
+        fs.appendFileSync(${JSON.stringify(countFile)}, "1\\n");
+        process.exit(0);
+      }
+      process.exit(0);
+      `,
+    );
+    process.env.COLAB_SSH_BIN = await writeExec(
+      "fake-ssh-double",
+      `
+      if (process.argv.includes("-N")) {
+        setInterval(() => {}, 1000);
+      } else {
+        process.stdin.resume();
+        process.stdin.on("end", () => process.exit(0));
+      }
+      `,
+    );
+
+    const runtime = new ColabGpuRuntime();
+    await Promise.all([
+      runtime.start({ tier: "2.51", context: 131072, port: modelPort }),
+      runtime.start({ tier: "2.51", context: 131072, port: modelPort }),
+    ]);
+    await waitForStatus(runtime, (s) => s.status === "running");
+    await runtime.stop();
+
+    const starts = (await readFile(countFile, "utf8")).trim().split("\n");
+    expect(starts).toHaveLength(1);
+  });
+
+  it("does not revert to running or leak the tunnel when stop() races reconnectTunnel()", async () => {
+    const dropFile = join(root, "drop-once-race.flag");
+    const tunnelPidFile = join(root, "reconnect-tunnel.pid");
+    await writeFile(dropFile, "1", "utf8");
+
+    process.env.COLAB_BIN = await writeExec(
+      "fake-colab-reconnect-stop",
+      `
+      const cmd = process.argv[2];
+      if (cmd === "status") process.exit(1);
+      process.exit(0);
+      `,
+    );
+    process.env.COLAB_SSH_BIN = await writeExec(
+      "fake-ssh-reconnect-stop",
+      `
+      const fs = require("node:fs");
+      if (process.argv.includes("-N")) {
+        const dropFlag = ${JSON.stringify(dropFile)};
+        if (fs.existsSync(dropFlag)) {
+          fs.rmSync(dropFlag);
+          setTimeout(() => process.exit(255), 300);
+        } else {
+          fs.writeFileSync(${JSON.stringify(tunnelPidFile)}, String(process.pid));
+          setInterval(() => {}, 1000);
+        }
+      } else {
+        process.stdin.resume();
+        process.stdin.on("end", () => process.exit(0));
+      }
+      `,
+    );
+
+    const runtime = new ColabGpuRuntime();
+    let releaseReload: (() => void) | undefined;
+    let reloads = 0;
+    runtime.setOpenCodeReload(async () => {
+      reloads += 1;
+      if (reloads === 2) {
+        await new Promise<void>((resolve) => (releaseReload = resolve));
+      }
+      return undefined;
+    });
+
+    await runtime.start({ tier: "2.51", context: 131072, port: modelPort });
+    await waitForStatus(runtime, (s) => s.status === "tunnel-dropped");
+
+    const reconnecting = runtime.reconnectTunnel();
+    await new Promise<void>((resolve) => {
+      const poll = setInterval(async () => {
+        const pidReady = await readFile(tunnelPidFile, "utf8").then(
+          (text) => text.trim().length > 0,
+          () => false,
+        );
+        if (releaseReload && pidReady) {
+          clearInterval(poll);
+          resolve();
+        }
+      }, 20);
+    });
+
+    const stopping = runtime.stop();
+    releaseReload!();
+    const [reconnected, stopped] = await Promise.all([reconnecting, stopping]);
+
+    expect(stopped).toEqual({ status: "idle" });
+    expect(reconnected.status).not.toBe("running");
+    expect(runtime.state()).toEqual({ status: "idle" });
+
+    const pid = Number((await readFile(tunnelPidFile, "utf8")).trim());
+    let alive = true;
+    try {
+      process.kill(pid, 0);
+    } catch {
+      alive = false;
+    }
+    expect(alive).toBe(false);
+  });
+
+  it("surfaces billingActive: true if stop() aborts mid-allocation and colab stop fails", async () => {
+    const newStarted = join(root, "new-started.flag");
+    process.env.COLAB_BIN = await writeExec(
+      "fake-colab-abort-stop-fail",
+      `
+      const fs = require("node:fs");
+      const cmd = process.argv[2];
+      if (cmd === "status") process.exit(1);
+      if (cmd === "new") {
+        fs.writeFileSync(${JSON.stringify(newStarted)}, "1");
+        setInterval(() => {}, 1000);
+      }
+      if (cmd === "stop") {
+        console.error("HTTPError 500: backend unavailable");
+        process.exit(1);
+      }
+      `,
+    );
+
+    const runtime = new ColabGpuRuntime();
+    await runtime.start({ tier: "2.51", context: 131072, port: modelPort });
+    await new Promise<void>((resolve) => {
+      const poll = setInterval(async () => {
+        const ok = await readFile(newStarted, "utf8").then(
+          () => true,
+          () => false,
+        );
+        if (ok) {
+          clearInterval(poll);
+          resolve();
+        }
+      }, 20);
+    });
+
+    const stopped = await runtime.stop();
+    expect(stopped.status).toBe("error");
+    if (stopped.status === "error") {
+      expect(stopped.billingActive).toBe(true);
+    }
+  });
 });
