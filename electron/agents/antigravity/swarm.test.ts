@@ -29,25 +29,47 @@ it("scopes workers to the session and follows appended events and reassignment",
     const board = join(dir, "board.jsonl");
     await writeFile(
       board,
-      JSON.stringify({ agent: "editor", text: "@coordinator [done] Report" }) +
-        "\n",
+      JSON.stringify({
+        agent: "editor",
+        seq: 1,
+        time: "2026-12-21 13:15:00",
+        text: "@coordinator [done] Report",
+      }) + "\n",
     );
     const log = join(logs, "transcript.jsonl");
     const row = (t: number) =>
-      JSON.stringify({ created_at: new Date(t).toISOString() });
+      JSON.stringify({
+        created_at: new Date(t).toISOString(),
+        content: "not for display",
+        tool_calls: [
+          { name: "read_file", args: { Path: '"/project/src/index.ts"' } },
+          { name: "run_command", args: { CommandLine: "private command" } },
+        ],
+      });
     await writeFile(
       log,
       [row(1000), row(3000), row(90000).slice(0, 12)].join("\n"),
     );
-    expect((await readSwarm(home, session))?.workers).toEqual([
+    expect((await readSwarm(home, session))?.workers).toMatchObject([
       { name: "editor", state: "done", spans: [[1000, 3000]] },
     ]);
+    const snapshot = await readSwarm(home, session);
+    expect(snapshot?.posts).toEqual([
+      { seq: 1, time: "13:15", agent: "editor", text: "Report" },
+    ]);
+    expect(snapshot?.workers[0].steps.slice(-2)).toEqual([
+      { label: "Read index.ts", time: 3000 },
+      { label: "run command", time: 3000 },
+    ]);
+    expect(JSON.stringify(snapshot)).not.toMatch(
+      /private command|not for display|project\/src/,
+    );
     await appendFile(
       board,
       JSON.stringify({ agent: "coordinator", text: "@editor verify again" }),
     );
     await appendFile(log, row(90000).slice(12));
-    expect((await readSwarm(home, session))?.workers).toEqual([
+    expect((await readSwarm(home, session))?.workers).toMatchObject([
       {
         name: "editor",
         state: "running",

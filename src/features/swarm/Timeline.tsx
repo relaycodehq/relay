@@ -169,13 +169,25 @@ function Overview({
   );
 }
 
-function renderWorker(workers: SwarmWorker[], range: Range) {
+interface Selection {
+  selected?: string;
+  select: (name?: string) => void;
+}
+
+function renderWorker(
+  workers: SwarmWorker[],
+  range: Range,
+  { selected, select }: Selection,
+) {
   return function row(name: string, i: number) {
     const index = workers.findIndex((w) => w.name === name);
     const worker = workers[index];
     if (!worker) return <div key={i} className="swarm-gap" />;
     return (
-      <div
+      <button
+        type="button"
+        aria-pressed={selected === name}
+        onClick={() => select(name === selected ? undefined : name)}
         key={name}
         data-lane={name}
         className="swarm-row"
@@ -185,7 +197,7 @@ function renderWorker(workers: SwarmWorker[], range: Range) {
         <span>{name}</span>
         {marker(worker.state)}
         {bars(worker, range, index)}
-      </div>
+      </button>
     );
   };
 }
@@ -206,7 +218,38 @@ function Ruler({ range }: { range: Range }) {
   );
 }
 
-export function Timeline({ workers }: { workers: SwarmWorker[] }) {
+function Earlier({
+  workers,
+  earlier,
+  selected,
+  select,
+}: { workers: SwarmWorker[]; earlier: SwarmWorker[] } & Selection) {
+  return (
+    <details>
+      <summary>
+        {earlier.length} earlier {earlier.length === 1 ? "worker" : "workers"}
+      </summary>
+      <div className="swarm-earlier">
+        {earlier.map((w) => (
+          <button
+            type="button"
+            key={w.name}
+            aria-pressed={selected === w.name}
+            onClick={() => select(w.name)}
+          >
+            <WorkerIcon index={workers.indexOf(w)} />
+            {w.name}
+          </button>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+export function Timeline({
+  workers,
+  ...selection
+}: { workers: SwarmWorker[] } & Selection) {
   const [end, move] = useState<number | null>(null);
   const [choice, change] = useState<number>();
   const duration = timeRange(workers, Infinity, null).total;
@@ -220,7 +263,7 @@ export function Timeline({ workers }: { workers: SwarmWorker[] }) {
   );
   const earlier = workers.filter((w) => !visible.includes(w));
   const limit = 5;
-  const row = renderWorker(workers, range);
+  const row = renderWorker(workers, range, selection);
   return (
     <>
       {total > 5 * minute && (
@@ -259,20 +302,7 @@ export function Timeline({ workers }: { workers: SwarmWorker[] }) {
             </details>
           )}
           {recent && earlier.length > 0 && (
-            <details>
-              <summary>
-                {earlier.length} earlier{" "}
-                {earlier.length === 1 ? "worker" : "workers"}
-              </summary>
-              <div className="swarm-earlier">
-                {earlier.map((w) => (
-                  <span key={w.name}>
-                    <WorkerIcon index={workers.indexOf(w)} />
-                    {w.name}
-                  </span>
-                ))}
-              </div>
-            </details>
+            <Earlier workers={workers} earlier={earlier} {...selection} />
           )}
         </div>
       </div>

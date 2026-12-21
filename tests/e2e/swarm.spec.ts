@@ -175,6 +175,31 @@ test("shows the swarm once and scrubs without moving the thread", async () => {
       );
     });
     await screenshot(card, { path: join(tmpdir(), "relay-swarm.png") });
+    await expect(card.locator(".swarm-board")).toContainText(
+      "Checked the renderer",
+    );
+    await card.locator(".swarm-row").first().click();
+    await expect(card.locator(".swarm-step").first()).toContainText(
+      "Read app.ts",
+    );
+    await screenshot(card, {
+      path: join(tmpdir(), "relay-swarm-activity.png"),
+    });
+    await card.getByLabel("Back to messages").click();
+    await card.locator(".swarm-post button").click();
+    await expect(card.locator(".swarm-report")).toContainText(
+      "Checked the renderer",
+    );
+    await card.getByLabel("Back to messages").click();
+    const track = (await card.locator(".swarm-track").first().boundingBox())!;
+    await page.mouse.move(track.x + 10, track.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(track.x + track.width - 10, track.y + 12, {
+      steps: 10,
+    });
+    await page.mouse.up();
+    await expect(card.getByLabel("Back to messages")).toHaveCount(0);
+    await expect(card.getByTitle("Jump to latest activity")).toBeEnabled();
   } finally {
     await app?.close();
     await rm(root, { recursive: true, force: true });

@@ -5,6 +5,7 @@ import type { ChatMessage } from "../../../shared/projects";
 import type { SwarmSnapshot } from "../../../shared/swarm";
 import { api } from "../../lib/api";
 import { usePoll } from "../../lib/poll";
+import { Board } from "./Board";
 import { Timeline } from "./Timeline";
 import "./swarm.css";
 
@@ -31,6 +32,7 @@ export function Swarm({
 }) {
   const poll = usePoll();
   const [open, setOpen] = useState(true);
+  const [selected, select] = useState<string>();
   const query = useQuery({
     queryKey: ["swarm", chatId, turn.id],
     queryFn: () => api.projectChatSwarm(chatId, turn.parentId ?? undefined),
@@ -60,7 +62,16 @@ export function Swarm({
         <span>{summary(query.data)}</span>
         {query.isError && <span>Updates unavailable</span>}
       </button>
-      {open && <Timeline workers={query.data.workers} />}
+      {open && (
+        <>
+          <Timeline
+            workers={query.data.workers}
+            selected={selected}
+            select={select}
+          />
+          <Board snapshot={query.data} selected={selected} select={select} />
+        </>
+      )}
     </section>
   );
 }

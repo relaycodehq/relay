@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { plainText, sameTimeline, timelineTurns } from "./timeline";
+import { plainText } from "../../lib/plain-text";
+import { sameTimeline, timelineTurns } from "./timeline";
 import type { ChatMessage } from "../../../shared/projects";
 
 const message = (
