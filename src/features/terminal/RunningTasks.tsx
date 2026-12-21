@@ -147,10 +147,11 @@ function runBoxMorph(
 
   const settle = () => {
     if (!isCurrent()) return;
+    // Cancelled first, the outgoing layer shows in full for a frame before React removes it.
+    flushSync(finish);
     outAnim?.cancel();
     inAnim?.cancel();
     el.style.removeProperty("backdrop-filter");
-    finish();
   };
   boxAnim.finished.then(settle, settle);
 }
