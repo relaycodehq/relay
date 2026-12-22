@@ -145,6 +145,8 @@ it("settles a burst into one change and closes once nobody shows it", async () =
     platform: "darwin",
     watch,
     gitDirs: async (root) => [`${root}/.git`, `${root}/.git`],
+    // Answers within the faked time, as the disk does within a real one.
+    isFolder: async () => false,
   });
   const [main, popped] = [{}, {}];
   expect(await trees.show(main, "a")).toBe(true);
@@ -162,15 +164,17 @@ it("settles a burst into one change and closes once nobody shows it", async () =
   await vi.advanceTimersByTimeAsync(1000);
   expect(changed).toHaveBeenCalledTimes(1);
 
-  // An agent writing all the time gets a refresh every 2 s, not every save.
+  // An agent writing all the time gets a refresh every second, not every save;
+  // the first save shows at once.
   const at: number[] = [];
-  changed.mockImplementation(() => at.push(Date.now()));
+  const started = Date.now();
+  changed.mockImplementation(() => at.push(Date.now() - started));
   for (let i = 0; i < 40; i++) {
     folders[0]!.change(`src/file-${i}.ts`);
     await vi.advanceTimersByTimeAsync(100);
   }
   await vi.advanceTimersByTimeAsync(2000);
-  expect(at.slice(1).map((t, i) => t - at[i]!)).toEqual([2000, 2000]);
+  expect(at).toEqual([120, 1120, 2120, 3120, 4120]);
 
   trees.release(main);
   expect(folders[0]!.closed).toBe(false);

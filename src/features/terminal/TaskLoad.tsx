@@ -3,10 +3,22 @@ import { useQuery } from "@tanstack/react-query";
 import { BatteryLow, BatteryMedium, BatteryFull } from "lucide-react";
 import type { ProjectTask } from "../../../shared/tasks";
 import { api } from "../../lib/api";
-import { usePoll } from "../../lib/poll";
+import { useWindowFocused } from "../../lib/window-focus";
 
 /** Looks kept per line: 30 at the card's 3 s is the last minute and a half. */
 const KEEP = 30;
+/** Looks kept of the whole computer: at one a second, the last minute. */
+const KEEP_LOAD = 60;
+
+/**
+ * How often the computer's load is read. A look costs next to nothing, but
+ * each one draws the card again, so on battery and behind another window
+ * there are fewer.
+ */
+function loadPace(focused: boolean, onBattery: boolean) {
+  if (!focused) return 12_000;
+  return onBattery ? 3000 : 1000;
+}
 
 /** "37%", "4%", "<1%": a share of the whole computer. */
 export function formatShare(cpu: number) {
@@ -120,18 +132,18 @@ function batteryIcon(level: number | undefined) {
 
 /** The whole computer's CPU over the last looks, its memory, and the battery while it runs on one. */
 export function ComputerLoad() {
-  const poll = usePoll();
+  const focused = useWindowFocused();
+  const battery = useBattery();
   const load = useQuery({
     queryKey: ["machine-load"],
     queryFn: () => api.machineLoad(),
-    refetchInterval: poll(3000),
+    refetchInterval: loadPace(focused, battery !== undefined),
   });
   const [cpus, setCpus] = useState<number[]>([]);
   const cpu = load.data?.cpu;
   useEffect(() => {
-    if (cpu !== undefined) setCpus((c) => [...c, cpu].slice(-KEEP));
+    if (cpu !== undefined) setCpus((c) => [...c, cpu].slice(-KEEP_LOAD));
   }, [cpu, load.dataUpdatedAt]);
-  const battery = useBattery();
   const m = load.data;
   // The row keeps its height before the first look, so the card doesn't grow under the reader.
   if (!m) return <div className="running-computer-load" />;

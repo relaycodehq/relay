@@ -103,19 +103,26 @@ export async function fullSnapshot(
   return { ...(await quickSnapshot(machine, power)), ...defined({ others }) };
 }
 
+/** Memory free for new work, reclaimable caches included. */
+export async function freeMbNow() {
+  if (process.platform !== "darwin") return mb(freemem());
+  // Free pages alone read near zero on a healthy Mac; this is the share
+  // macOS counts as available, as `memory_pressure` prints it.
+  const available = Number(
+    await run("sysctl", ["-n", "kern.memorystatus_level"]),
+  );
+  return available > 0 && available <= 100
+    ? Math.round((mb(totalmem()) * available) / 100)
+    : mb(freemem());
+}
+
 export async function memoryNow(): Promise<SystemSnapshot["memory"]> {
   const memory: SystemSnapshot["memory"] = {
     totalMb: mb(totalmem()),
     freeMb: mb(freemem()),
   };
   if (process.platform === "darwin") {
-    // Free pages alone read near zero on a healthy Mac; this is the share
-    // macOS counts as available, as `memory_pressure` prints it.
-    const available = Number(
-      await run("sysctl", ["-n", "kern.memorystatus_level"]),
-    );
-    if (available > 0 && available <= 100)
-      memory.freeMb = Math.round((memory.totalMb * available) / 100);
+    memory.freeMb = await freeMbNow();
     // 1 normal, 2 warn, 4 critical: what macOS itself acts on.
     const level = Number(
       await run("sysctl", ["-n", "kern.memorystatus_vm_pressure_level"]),

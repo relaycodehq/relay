@@ -9,10 +9,10 @@ import {
 } from "./folder-watch";
 import { git, nulSeparated } from "./git";
 
-/** A change waits this long for the ones that come with it, so a save or a commit refreshes once. */
-const SETTLE_MS = 400;
+/** A change waits this long for the ones that come with it, so a save refreshes once. */
+const SETTLE_MS = 120;
 /** Refreshes come no closer than this, however fast an agent writes: each runs Git a few times. */
-const GAP_MS = 2000;
+const GAP_MS = 1000;
 /**
  * A folder that broke (deleted, recreated, out of handles) is watched again
  * this much later, twice as long after each try that fails: one out of
