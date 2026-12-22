@@ -323,6 +323,11 @@ button.running-task-title:hover > svg {
   flex: 1 1 0;
   min-width: 30px;
   height: 18px;
+  overflow: hidden;
+}
+.running-computer-spark svg {
+  display: block;
+  height: 100%;
 }
 .running-computer-spark .area {
   fill: currentColor;

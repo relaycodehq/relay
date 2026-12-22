@@ -4,11 +4,10 @@ import { BatteryLow, BatteryMedium, BatteryFull } from "lucide-react";
 import type { ProjectTask } from "../../../shared/tasks";
 import { api } from "../../lib/api";
 import { useWindowFocused } from "../../lib/window-focus";
+import { LOAD_READINGS, LoadLine } from "./LoadLine";
 
 /** Looks kept per line: 30 at the card's 3 s is the last minute and a half. */
 const KEEP = 30;
-/** Looks kept of the whole computer: at one a second, the last minute. */
-const KEEP_LOAD = 60;
 
 /**
  * How often the computer's load is read. A look costs next to nothing, but
@@ -42,17 +41,15 @@ export function useCostHistory(tasks: ProjectTask[], at: number) {
   return history;
 }
 
-/** A line of the last looks, drawn against `max`; with `area`, filled underneath. */
+/** A line of the last looks, drawn against `max`. */
 export function Sparkline({
   values,
   max,
   className,
-  area = false,
 }: {
   values: readonly number[];
   max: number;
   className?: string;
-  area?: boolean;
 }) {
   const h = 12;
   const points =
@@ -71,12 +68,6 @@ export function Sparkline({
       preserveAspectRatio="none"
       aria-hidden
     >
-      {area && points && (
-        <path
-          className="area"
-          d={`M0,${h} L${points.replaceAll(" ", " L")} L100,${h} Z`}
-        />
-      )}
       <polyline points={points} />
     </svg>
   );
@@ -134,15 +125,16 @@ function batteryIcon(level: number | undefined) {
 export function ComputerLoad() {
   const focused = useWindowFocused();
   const battery = useBattery();
+  const pace = loadPace(focused, battery !== undefined);
   const load = useQuery({
     queryKey: ["machine-load"],
     queryFn: () => api.machineLoad(),
-    refetchInterval: loadPace(focused, battery !== undefined),
+    refetchInterval: pace,
   });
   const [cpus, setCpus] = useState<number[]>([]);
   const cpu = load.data?.cpu;
   useEffect(() => {
-    if (cpu !== undefined) setCpus((c) => [...c, cpu].slice(-KEEP_LOAD));
+    if (cpu !== undefined) setCpus((c) => [...c, cpu].slice(-LOAD_READINGS));
   }, [cpu, load.dataUpdatedAt]);
   const m = load.data;
   // The row keeps its height before the first look, so the card doesn't grow under the reader.
@@ -150,11 +142,10 @@ export function ComputerLoad() {
   const Battery = batteryIcon(battery);
   return (
     <div className="running-computer-load">
-      <Sparkline
-        values={cpus}
-        max={100}
-        area
-        className="running-computer-spark"
+      <LoadLine
+        readings={cpus}
+        at={load.dataUpdatedAt}
+        flowMs={focused ? pace : 0}
       />
       {cpu !== undefined && (
         <span title="CPU, every core counted">
