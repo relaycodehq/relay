@@ -125,8 +125,12 @@ export function useAudioPlayer({
     const url = await ensureUrl(token);
     if (!url || !isActive(token)) return;
     setFailed(false);
-    await playExclusive(attach(url)).catch(() => {
-      if (mountedRef.current) (setPlaying(false), setFailed(true));
+    await playExclusive(attach(url)).catch((error: unknown) => {
+      // Pausing before playback starts interrupts the pending play promise.
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      if (!isActive(token)) return;
+      setPlaying(false);
+      setFailed(true);
     });
   }
 
@@ -134,8 +138,16 @@ export function useAudioPlayer({
     const token = ++requestRef.current;
     const url = await ensureUrl(token);
     if (!url || !isActive(token)) return;
-    const next = seekPlayer(attach(url), fraction, duration);
-    if (next !== undefined) setCurrentTime(next);
+    const player = attach(url);
+    const seek = () => {
+      if (!isActive(token)) return;
+      const next = seekPlayer(player, fraction, duration);
+      if (next !== undefined) setCurrentTime(next);
+    };
+    // A clip in an answer has no known duration until the first load.
+    if (!duration && !Number.isFinite(player.duration))
+      player.addEventListener("loadedmetadata", seek, { once: true });
+    else seek();
   }
 
   return { loading, playing, failed, currentTime, duration, togglePlay, seekTo };

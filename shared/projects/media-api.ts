@@ -31,6 +31,12 @@ export interface ChatMediaApi {
     messageId: string,
     path: string,
   ): Promise<string>;
+  /** Where the player streams an audio clip embedded in an answer. */
+  projectChatAnswerAudio(
+    id: string,
+    messageId: string,
+    path: string,
+  ): Promise<string>;
   /** Where the player streams a video the answer `messageId` embeds from. */
   projectChatVideo(
     id: string,

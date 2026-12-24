@@ -614,6 +614,30 @@ it("keeps the images an answer shows as they were, also in a fork", async () => 
   expect(await chats.files.readImage(fork.id, copied.id, shot)).toBe(shown);
 });
 
+it("grants audio playback only for a file embedded by the assistant", async () => {
+  const chat = await chats.create(projectId, { kind: "project" });
+  const clip = join(root, "first light.wav");
+  const other = join(root, "other.wav");
+  await writeFile(clip, "audio");
+  await writeFile(other, "another clip");
+  await chats.send(
+    chat.id,
+    input(`@codex fixture echo: ![Play](<${clip}>) [Link](${other})`),
+  );
+  const answer = await vi.waitFor(async () => {
+    const last = (await chats.get(chat.id)).messages.at(-1)!;
+    expect(last).toMatchObject({ role: "assistant", status: "complete" });
+    return last;
+  });
+  const play = (path: string) =>
+    chats.files.playbackPath(chat.id, answer.id, path, "audio");
+  await expect(play(clip)).resolves.toBe(clip);
+  await expect(play(other)).rejects.toThrow("doesn't play that audio");
+  await expect(
+    chats.files.videoPart(chat.id, answer.id, clip, 0),
+  ).rejects.toThrow("doesn't play that video");
+});
+
 it("hands out an answer's video in pieces, and no other file", async () => {
   const chat = await chats.create(projectId, { kind: "project" });
   const clip = join(root, "clip.mp4");

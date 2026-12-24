@@ -11,7 +11,7 @@ export type MarkdownImage = {
 // path. Agents often leave the brackets out, so a bare one with spaces counts
 // too when it ends in a file Relay shows.
 const DESTINATION =
-  /\(\s*(?:<([^<>\n]+)>|([^\s<>()]+)|([^\s<>()][^<>()\n]*?\.(?:png|jpe?g|gif|webp|mp4|m4v|webm|mov)))(?:\s+["'][^"'\n]*["'])?\s*\)/iy;
+  /\(\s*(?:<([^<>\n]+)>|([^\s<>()]+)|([^\s<>()][^<>()\n]*?\.(?:png|jpe?g|gif|webp|mp4|m4v|webm|mov|wav|mp3|m4a|ogg|flac|aac|opus)))(?:\s+["'][^"'\n]*["'])?\s*\)/iy;
 const ALT_END = /[\]\n]/g;
 
 /**

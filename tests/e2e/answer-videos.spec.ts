@@ -14,13 +14,20 @@ const ffmpeg = (() => {
   }
 })();
 
-test("an answer plays the local video it embeds, and seeks in it", async () => {
+test("an answer plays and seeks in embedded audio and video", async () => {
   test.skip(!ffmpeg, "needs ffmpeg to make a clip");
   const root = await realpath(await mkdtemp(join(tmpdir(), "relay-videos-"))),
     data = join(root, "data"),
     bin = join(root, "bin"),
+    audio = join(root, "First Light.wav"),
+    mp3 = join(root, "preview.mp3"),
     clip = join(root, "demo run.mp4");
   await mkdir(bin);
+  execFileSync("ffmpeg", [
+    ...["-loglevel", "error", "-f", "lavfi"],
+    ...["-i", "anullsrc", "-t", "10", audio],
+  ]);
+  execFileSync("ffmpeg", ["-loglevel", "error", "-i", audio, mp3]);
   // What an agent's screen recording usually is: H.264 in an MP4.
   execFileSync("ffmpeg", [
     ...["-loglevel", "error", "-f", "lavfi"],
@@ -48,7 +55,7 @@ test("an answer plays the local video it embeds, and seeks in it", async () => {
     await page
       .getByLabel("Message project")
       .fill(
-        `fixture echo: Here it is: ![the demo](<${clip}>) and ![](${join(root, "gone.mp4")}) done.`,
+        `fixture echo: ![Play First Light](<${audio}>)\n\n![Preview](${mp3})\n\nHere it is: ![the demo](<${clip}>) and ![](${join(root, "gone.mp4")}) done.`,
       );
     await page
       .getByRole("button", { name: "Send message", exact: true })
@@ -56,6 +63,31 @@ test("an answer plays the local video it embeds, and seeks in it", async () => {
 
     const answer = page.locator(".project-message.assistant");
     await expect(answer).toContainText("done.");
+    const tile = answer.locator(".audio-tile").filter({ hasText: "First Light" });
+    const play = answer.getByRole("button", { name: "Play First Light" });
+    await play.click();
+    const pause = answer.getByRole("button", { name: "Pause First Light" });
+    await expect(pause).toBeVisible();
+    await expect(tile.locator(".audio-tile-time")).toContainText("/ 0:10");
+    await pause.click();
+    const seek = answer.getByRole("slider", { name: "Seek First Light" });
+    await seek.click();
+    await expect(seek).toHaveAttribute("aria-valuenow", "5");
+    await seek.press("ArrowRight");
+    await expect(seek).toHaveAttribute("aria-valuenow", "6");
+    await expect(tile.locator(".audio-tile-time")).toContainText("/ 0:10");
+    await play.click();
+    await expect(seek).toHaveAttribute("aria-valuenow", "7");
+    await pause.click();
+    await tile.screenshot({
+      path: join(tmpdir(), "relay-answer-audio.png"),
+    });
+    const preview = answer.getByRole("slider", { name: "Seek Preview" });
+    await preview.click();
+    await expect(preview).toHaveAttribute("aria-valuenow", "5");
+    await answer.getByRole("button", { name: "Play Preview" }).click();
+    await expect(preview).toHaveAttribute("aria-valuenow", "6");
+    await answer.getByRole("button", { name: "Pause Preview" }).click();
     const video = answer.getByLabel("the demo");
     await expect(video).toBeVisible();
     // A missing file leaves nothing, not even an empty player.

@@ -27,6 +27,11 @@
   flex-shrink: 0;
 }
 
+.project-message.assistant .audio-tile {
+  max-width: 100%;
+  margin: 6px 0;
+}
+
 .audio-tile[data-playing="true"] {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 }

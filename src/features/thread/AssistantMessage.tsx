@@ -2,9 +2,11 @@ import { useCallback, useMemo, useRef, type ReactNode } from "react";
 import { agentName, type AgentProvider } from "../../../shared/agents";
 import {
   answerImagePaths,
+  localAudioPath,
   localImagePath,
   localVideoPath,
 } from "../../../shared/answer-images";
+import { audioMimeFromName } from "../../../shared/audio";
 import { stoppedNote } from "../../../shared/agent-trace";
 import { agentError } from "../../../shared/agent-error";
 import { parseContextReport } from "../../../shared/context-report";
@@ -24,6 +26,7 @@ import { AgentError } from "../agents/AgentError";
 import { ContextReportCard } from "../agents/ContextBreakdown";
 import { ChangedFilesCard } from "../changes/ChangedFilesCard";
 import { AnswerImage, type PreviewImage } from "../images/ImagePreview";
+import { AudioTile } from "../audio/AudioTile";
 import { AnswerVideo } from "../images/AnswerVideo";
 import { AgentImageStrip } from "../images/AgentImageStrip";
 import { useImageViewer } from "../images/ImageViewer";
@@ -146,7 +149,18 @@ function useAnswerMedia(m: ChatMessage, chatId: string, projectRoot: string) {
   );
   const answerImage = useCallback(
     (src: string, alt: string) => {
-      const video = chatId && localVideoPath(src, projectRoot);
+      if (!chatId) return undefined;
+      const audio = localAudioPath(src, projectRoot);
+      if (audio)
+        return (
+          <AudioTile
+            key={audio}
+            name={alt.replace(/^play\s+/i, "") || audio.split(/[\\/]/).pop()!}
+            mimeType={audioMimeFromName(audio)!}
+            load={() => api.projectChatAnswerAudio(chatId, m.id, audio)}
+          />
+        );
+      const video = localVideoPath(src, projectRoot);
       if (video)
         return (
           <AnswerVideo
@@ -156,7 +170,7 @@ function useAnswerMedia(m: ChatMessage, chatId: string, projectRoot: string) {
             alt={alt}
           />
         );
-      const path = chatId && localImagePath(src, projectRoot);
+      const path = localImagePath(src, projectRoot);
       if (!path) return undefined;
       const image = readImage(chatId, m.id, path, projectRoot);
       return (

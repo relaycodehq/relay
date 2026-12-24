@@ -1,3 +1,4 @@
+import { audioMimeFromName } from "./audio";
 import { markdownImages } from "./markdown-images";
 
 /** An image Relay can show, by its name. */
@@ -21,7 +22,7 @@ export const videoPartBytes = 1024 * 1024;
 
 /** Tells an agent its answers can show pictures; they rarely think to on their own. */
 export const ANSWER_IMAGE_PROMPT =
-  "To show the user a PNG, JPEG, GIF or WebP file on this computer, like a screenshot you took or an image they asked to see, embed it in your reply as ![short description](/absolute/path.png); it renders inline. Wrap a path with spaces in angle brackets: ![shot](</path/with spaces/shot.png>). An MP4, WebM or MOV video embeds the same way and plays inline. A screenshot tool that returned only the picture left no file: have it save one (some take save_to_disk) or write the image to a file yourself first. Save screenshots in the system temp folder, never inside the project, so they don't show up in the user's changes. Web image URLs show only as links.";
+  "To show the user a PNG, JPEG, GIF or WebP file on this computer, like a screenshot you took or an image they asked to see, embed it in your reply as ![short description](/absolute/path.png); it renders inline. Wrap a path with spaces in angle brackets: ![shot](</path/with spaces/shot.png>). Local videos (MP4, WebM, MOV) and audio clips (WAV, MP3, M4A, OGG, FLAC, AAC, Opus) play inline with the same syntax. A screenshot tool that returned only the picture left no file: have it save one (some take save_to_disk) or write the image to a file yourself first. Save screenshots in the system temp folder, never inside the project, so they don't show up in the user's changes. Web image URLs show only as links.";
 
 /**
  * The file on this computer `src` of an answer's `![alt](src)` points at, or
@@ -66,6 +67,13 @@ export function localImagePath(src: string, root: string): string | null {
 export function localVideoPath(src: string, root: string): string | null {
   const path = localPath(src, root);
   return path && isVideoPath(path) ? path : null;
+}
+
+/** WebM can carry either track, so keep using the video player for it. */
+export function localAudioPath(src: string, root: string): string | null {
+  const path = localPath(src, root);
+  if (!path || isVideoPath(path)) return null;
+  return audioMimeFromName(path) ? path : null;
 }
 
 /** Whether an answer embeds any `![alt](src)` at all. */
@@ -133,3 +141,7 @@ export const answerImagePaths = (body: string, root: string) =>
 /** The local video files an answer embeds, so only those can be played for it. */
 export const answerVideoPaths = (body: string, root: string) =>
   embedded(body, root, localVideoPath);
+
+/** Only an audio embed grants playback. Download links don't. */
+export const answerAudioPaths = (body: string, root: string) =>
+  embedded(body, root, localAudioPath);

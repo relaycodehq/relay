@@ -117,7 +117,10 @@ export function normalizeAudioMime(
 export function audioMimeFromName(name: string): AudioMimeType | null {
   const dot = name.lastIndexOf(".");
   if (dot < 0) return null;
-  return mimeByExtension[name.slice(dot + 1).toLowerCase()] ?? null;
+  const extension = name.slice(dot + 1).toLowerCase();
+  return Object.hasOwn(mimeByExtension, extension)
+    ? mimeByExtension[extension]!
+    : null;
 }
 
 export const audioExtension = (mimeType: AudioMimeType) =>

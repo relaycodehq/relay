@@ -7,6 +7,7 @@ import {
   type ProjectChat,
 } from "../../shared/projects";
 import {
+  answerAudioPaths,
   answerImagePaths,
   answerVideoPaths,
   embedsImages,
@@ -154,8 +155,14 @@ export class TurnFiles {
     return path;
   }
 
-  /** A video the answer `messageId` plays; never kept, since videos run large. */
-  async turnVideoPath(chatId: string, messageId: string, path: string) {
+  /** Stream only files explicitly embedded by this answer. */
+  async playbackPath(
+    chatId: string,
+    messageId: string,
+    path: string,
+    kind: "audio" | "video",
+  ) {
+    const paths = kind === "audio" ? answerAudioPaths : answerVideoPaths;
     const chat = await this.core.storage.load(chatId);
     const message = chat.messages.find((m) => m.id === messageId);
     const root = await this.worktrees
@@ -165,9 +172,9 @@ export class TurnFiles {
       message?.role !== "assistant" ||
       !message.body ||
       !root ||
-      !answerVideoPaths(message.body, root).includes(path)
+      !paths(message.body, root).includes(path)
     )
-      throw new Error("This answer doesn't play that video.");
+      throw new Error(`This answer doesn't play that ${kind}.`);
     return linkedFileOnDisk(path);
   }
 
@@ -178,7 +185,9 @@ export class TurnFiles {
     path: string,
     offset: number,
   ): Promise<VideoPart> {
-    const file = await open(await this.turnVideoPath(chatId, messageId, path));
+    const file = await open(
+      await this.playbackPath(chatId, messageId, path, "video"),
+    );
     try {
       const { size } = await file.stat();
       const length = Math.max(0, Math.min(videoPartBytes, size - offset));

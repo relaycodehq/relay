@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  answerAudioPaths,
   answerImagePaths,
   answerVideoPaths,
   bracketSpacedImagePaths,
@@ -85,4 +86,22 @@ it("brackets image paths with spaces so the parser sees an image", () => {
     "```",
   ].join("\n");
   expect(bracketSpacedImagePaths(untouched)).toBe(untouched);
+});
+
+it("plays local Sound embeds, keeping download links and remote files out", () => {
+  const body = [
+    "![Play First Light](/tmp/First Light.WAV)",
+    "![preview](<assets/theme song.mp3>)",
+    "![voice](file:///tmp/voice%20memo.m4a)",
+    "![video](clip.webm) [Download](other.wav)",
+    "![](https://example.com/song.wav) ![](data:audio/wav;base64,test)",
+    "![](secret.dat) ![](bad.constructor) ![](bad.__proto__)",
+  ].join("\n");
+  expect(answerAudioPaths(body, root)).toEqual([
+    "/tmp/First Light.WAV",
+    "/work/relay/assets/theme song.mp3",
+    "/tmp/voice memo.m4a",
+  ]);
+  expect(answerVideoPaths(body, root)).toEqual(["/work/relay/clip.webm"]);
+  expect(bracketSpacedImagePaths(body)).toContain("](</tmp/First Light.WAV>)");
 });

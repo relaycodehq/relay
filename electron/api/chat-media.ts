@@ -9,6 +9,19 @@ const mediaPathSchema = z.string().min(1).max(500);
 
 /** The pictures and videos a thread's messages hold, read or show. */
 export function chatMediaHandlers({ projectChats }: ApiContext) {
+  const playback = (kind: "audio" | "video") =>
+    takes(
+      [idSchema, idSchema, mediaPathSchema],
+      async (id, messageId, path) => {
+        const full = await projectChats.files.playbackPath(
+          id,
+          messageId,
+          path,
+          kind,
+        );
+        return mediaUrl(full, dirname(full));
+      },
+    );
   return {
     projectChatImage: takes([idSchema, idSchema], (id, imageId) =>
       projectChats.files.image(id, imageId),
@@ -36,17 +49,8 @@ export function chatMediaHandlers({ projectChats }: ApiContext) {
       (id, messageId, path) =>
         projectChats.files.readImage(id, messageId, path),
     ),
-    projectChatVideo: takes(
-      [idSchema, idSchema, mediaPathSchema],
-      async (id, messageId, path) => {
-        const full = await projectChats.files.turnVideoPath(
-          id,
-          messageId,
-          path,
-        );
-        return mediaUrl(full, dirname(full));
-      },
-    ),
+    projectChatAnswerAudio: playback("audio"),
+    projectChatVideo: playback("video"),
     projectChatVideoPart: takes(
       [idSchema, idSchema, mediaPathSchema, z.number().int().min(0)],
       (id, messageId, path, offset) =>

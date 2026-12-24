@@ -50,12 +50,12 @@ function AudioWaveform({
   duration?: number;
   onSeek: (fraction: number) => void;
 }) {
-  function onClick(event: MouseEvent<HTMLDivElement>) {
+  function onClick(event: MouseEvent<HTMLSpanElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     if (rect.width) onSeek((event.clientX - rect.left) / rect.width);
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+  function onKeyDown(event: KeyboardEvent<HTMLSpanElement>) {
     if (!duration || duration <= 0) return;
     const step = Math.max(1, duration / 10);
     if (event.key === "ArrowRight") {
@@ -68,7 +68,7 @@ function AudioWaveform({
   }
 
   return (
-    <div
+    <span
       className="audio-tile-wave"
       role="slider"
       tabIndex={0}
@@ -90,7 +90,7 @@ function AudioWaveform({
           style={{ height: `${Math.max(18, Math.round(peak * 100))}%` }}
         />
       ))}
-    </div>
+    </span>
   );
 }
 
@@ -109,13 +109,25 @@ export interface AudioTileProps {
   unsupported?: boolean;
 }
 
-function PlayIcon({ loading, playing }: { loading: boolean; playing: boolean }) {
+function PlayIcon({
+  loading,
+  playing,
+}: {
+  loading: boolean;
+  playing: boolean;
+}) {
   if (loading) return <Spinner size={12} />;
   if (playing) return <Pause size={12} fill="currentColor" />;
-  return <Play size={12} fill="currentColor" className="audio-tile-play-icon" />;
+  return (
+    <Play size={12} fill="currentColor" className="audio-tile-play-icon" />
+  );
 }
 
-/** Compact 74px waveform card for attached or sent audio clips. */
+function durationLabel(duration?: number) {
+  return duration === undefined ? "–:––" : formatAudioDuration(duration);
+}
+
+/** Inline in Markdown paragraphs as well as attached to messages. */
 export function AudioTile({
   name,
   mimeType,
@@ -127,24 +139,31 @@ export function AudioTile({
   removeDisabled,
   unsupported,
 }: AudioTileProps) {
-  const { loading, playing, failed, currentTime, duration, togglePlay, seekTo } =
-    useAudioPlayer({ src, load, durationSec });
+  const {
+    loading,
+    playing,
+    failed,
+    currentTime,
+    duration,
+    togglePlay,
+    seekTo,
+  } = useAudioPlayer({ src, load, durationSec });
   const bars = useMemo(() => normalizePeaks(peaks, name), [peaks, name]);
   const progress =
     duration && duration > 0 ? Math.min(1, currentTime / duration) : 0;
   const timeLabel =
     playing || currentTime > 0
       ? `${formatAudioDuration(currentTime)} / ${formatAudioDuration(duration)}`
-      : formatAudioDuration(duration);
+      : durationLabel(duration);
 
   return (
-    <div
+    <span
       className="audio-tile"
       data-playing={playing || undefined}
       data-removable={onRemove ? "true" : undefined}
       data-unsupported={unsupported || undefined}
     >
-      <div className="audio-tile-top">
+      <span className="audio-tile-top">
         <button
           type="button"
           className="audio-tile-play"
@@ -158,8 +177,8 @@ export function AudioTile({
           {name}
         </span>
         <span className="audio-tile-format">{audioFormatLabel(mimeType)}</span>
-      </div>
-      <div className="audio-tile-bottom">
+      </span>
+      <span className="audio-tile-bottom">
         <AudioWaveform
           name={name}
           bars={bars}
@@ -174,7 +193,7 @@ export function AudioTile({
         >
           {failed ? "Error" : timeLabel}
         </span>
-      </div>
+      </span>
       {onRemove && (
         <button
           type="button"
@@ -186,6 +205,6 @@ export function AudioTile({
           <X size={13} />
         </button>
       )}
-    </div>
+    </span>
   );
 }
