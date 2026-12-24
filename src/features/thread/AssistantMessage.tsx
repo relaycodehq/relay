@@ -124,41 +124,7 @@ function useResponsePresentation({
   );
 }
 
-/** An agent's answer: its turn, what it wrote, and what it left behind. */
-export function AssistantMessage({
-  message: m,
-  chatId,
-  onReply,
-  onFork,
-  onChanges,
-  onTurnDiff,
-  onRewind,
-  onCommit,
-  projectRoot,
-  onOpenFile,
-  replyCount = 0,
-  inlineCode,
-  after,
-  signInAt,
-  onResume,
-  resumeDisabled,
-  onSteer,
-  onCompose,
-  answerMessages,
-  continuation,
-  continues,
-  response,
-  responseExpanded,
-  onToggleResponse,
-}: AssistantMessageProps) {
-  const article = useRef<HTMLElement>(null);
-  useEndGrowsIn(article, m.status === "streaming");
-  const activity = useResponsePresentation({
-    response,
-    continuation,
-    responseExpanded,
-    onToggleResponse,
-  });
+function useAnswerMedia(m: ChatMessage, chatId: string, projectRoot: string) {
   // The answer's own images show in its text; the strip keeps the rest.
   const shown = useMemo(
     () => (m.body ? answerImagePaths(m.body, projectRoot) : []),
@@ -198,6 +164,49 @@ export function AssistantMessage({
       );
     },
     [chatId, m.id, projectRoot, open],
+  );
+  return { read, stripImages, answerImage, viewer, open };
+}
+
+/** An agent's answer: its turn, what it wrote, and what it left behind. */
+export function AssistantMessage({
+  message: m,
+  chatId,
+  onReply,
+  onFork,
+  onChanges,
+  onTurnDiff,
+  onRewind,
+  onCommit,
+  projectRoot,
+  onOpenFile,
+  replyCount = 0,
+  inlineCode,
+  after,
+  signInAt,
+  onResume,
+  resumeDisabled,
+  onSteer,
+  onCompose,
+  answerMessages,
+  continuation,
+  continues,
+  response,
+  responseExpanded,
+  onToggleResponse,
+}: AssistantMessageProps) {
+  const article = useRef<HTMLElement>(null);
+  useEndGrowsIn(article, m.status === "streaming");
+  const activity = useResponsePresentation({
+    response,
+    continuation,
+    responseExpanded,
+    onToggleResponse,
+  });
+  const { read, stripImages, answerImage, viewer, open } = useAnswerMedia(
+    m,
+    chatId,
+    projectRoot,
   );
   const failure = m.error ? agentError(m.error) : undefined;
   // A saved synthetic API notice belongs in the error's details. Only an

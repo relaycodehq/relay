@@ -239,6 +239,49 @@ async function keptThread(
   return kept;
 }
 
+/** Which tools Codex can use for this run. */
+function threadTools(
+  options: AgentOptions,
+  policy: CodexPolicy | undefined,
+  configuration: ReturnType<typeof configReadSchema.parse>,
+) {
+  // A thread gets the MCP servers and plugins the terminal's `codex` would
+  // (computer use lives in them); one-offs and reviewers keep to none.
+  const ownTools = !!policy && !options.readOnly;
+  const mcpOverrides = ownTools
+    ? {}
+    : Object.fromEntries(
+        Object.keys(configuration.config?.mcp_servers ?? {})
+          .filter((name) => !(options.relayTools && name === "relay"))
+          .map((name) => [`mcp_servers.${name}.enabled`, false]),
+      );
+  // Relay's own tools; a wait may hold its call for ten minutes.
+  const relayServer = options.relayTools
+    ? {
+        "mcp_servers.relay.url": options.relayTools.url,
+        "mcp_servers.relay.bearer_token_env_var": RELAY_TOKEN_ENV,
+        "mcp_servers.relay.tool_timeout_sec": WAIT_LIMIT_SECONDS + 60,
+        // Relay asks the user itself where it matters (starting threads);
+        // left to Codex, its stricter modes turned every call down unasked.
+        "mcp_servers.relay.default_tools_approval_mode": "approve",
+      }
+    : {};
+  return {
+    // Searching the web is reading, so read-only threads keep it; their
+    // shell stays off the network, like Claude's Bash allowlist.
+    ...(policy ? {} : { web_search: "disabled" }),
+    features: {
+      apps: false,
+      plugins: ownTools,
+      // Relay's one-offs stay on their own; threads may hand work to subagents.
+      multi_agent: !!policy,
+      send_message_to_user_async: !!options.onQuestions,
+    },
+    ...mcpOverrides,
+    ...relayServer,
+  };
+}
+
 /**
  * The thread a run works on: the one its server already has, or one it
  * starts, resumes or forks with this run's settings. `policy` is left out
@@ -269,27 +312,6 @@ export async function openCodexThread(
     { includeLayers: false },
     configReadSchema,
   );
-  // A thread gets the MCP servers and plugins the terminal's `codex` would
-  // (computer use lives in them); one-offs and reviewers keep to none.
-  const ownTools = !!policy && !options.readOnly;
-  const mcpOverrides = ownTools
-    ? {}
-    : Object.fromEntries(
-        Object.keys(configuration.config?.mcp_servers ?? {})
-          .filter((name) => !(options.relayTools && name === "relay"))
-          .map((name) => [`mcp_servers.${name}.enabled`, false]),
-      );
-  // Relay's own tools; a wait may hold its call for ten minutes.
-  const relayServer = options.relayTools
-    ? {
-        "mcp_servers.relay.url": options.relayTools.url,
-        "mcp_servers.relay.bearer_token_env_var": RELAY_TOKEN_ENV,
-        "mcp_servers.relay.tool_timeout_sec": WAIT_LIMIT_SECONDS + 60,
-        // Relay asks the user itself where it matters (starting threads);
-        // left to Codex, its stricter modes turned every call down unasked.
-        "mcp_servers.relay.default_tools_approval_mode": "approve",
-      }
-    : {};
   const instructions =
     job.kind === "helper"
       ? job.instructions
@@ -311,20 +333,7 @@ export async function openCodexThread(
           approvalPolicy: "never",
         }),
     developerInstructions: instructions,
-    config: {
-      // Searching the web is reading, so read-only threads keep it; their
-      // shell stays off the network, like Claude's Bash allowlist.
-      ...(policy ? {} : { web_search: "disabled" }),
-      features: {
-        apps: false,
-        plugins: ownTools,
-        // Relay's one-offs stay on their own; threads may hand work to subagents.
-        multi_agent: !!policy,
-        send_message_to_user_async: !!options.onQuestions,
-      },
-      ...mcpOverrides,
-      ...relayServer,
-    },
+    config: threadTools(options, policy, configuration),
   };
   const started = await startThread(transport, connection, options, settings);
   if (policy) connection.threadSettings = settings;
