@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { confirmSoundCall } from "./codex-sound";
 import { randomUUID } from "node:crypto";
 import type { AgentActivity } from "../../../shared/projects";
 import { questionAnswers } from "../../../shared/asked-questions";
@@ -31,6 +32,8 @@ export async function codexRequest(
   ask: AskAgentRequest,
   onActivity?: (activity: AgentActivity) => void,
 ) {
+  if (method === "mcpServer/elicitation/request")
+    return confirmSoundCall(raw, ask);
   if (method === "item/tool/requestUserInput")
     return askUserInput(raw, ask, onActivity);
   if (method in approvalRequestSchemas) {

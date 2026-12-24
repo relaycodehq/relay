@@ -25,6 +25,7 @@ export const codexMetaSchema = z
     account: z.string().optional(),
     readOnly: z.boolean().optional(),
     relayUrl: z.string().optional(),
+    soundConfigured: z.boolean().optional(),
   })
   .loose();
 type CodexMeta = z.infer<typeof codexMetaSchema>;
@@ -41,6 +42,8 @@ class CodexConnection {
   readOnly = false;
   /** Where its thread reaches Relay's tools, "" for nowhere; unknown for one a Relay before this kept. */
   relayUrl?: string;
+  /** Servers from before Sound have Apps disabled for their whole lifetime. */
+  soundConfigured = true;
   busy = false;
   closed = false;
   onNotification?: (method: string, params: unknown) => void;
@@ -198,6 +201,7 @@ class CodexConnection {
         account: this.account,
         readOnly: this.readOnly,
         relayUrl: this.relayUrl,
+        soundConfigured: this.soundConfigured,
       } satisfies CodexMeta);
   }
 
@@ -269,8 +273,9 @@ export async function acquireCodexConnection(
   // So do other Relay tools: an advisor Relay asks comes as one more.
   const otherTools =
     !adopting && live?.relayUrl !== undefined && live.relayUrl !== relayUrl;
-  if (live && !live.busy && (otherAccount || otherMode || otherTools))
-    await sessions.close(key!);
+  const needsSound = !adopting && !readOnly && !live?.soundConfigured;
+  const restart = otherAccount || otherMode || otherTools || needsSound;
+  if (live && !live.busy && restart) await sessions.close(key!);
   // A thread's session runs in the host; helper jobs end with their turn.
   return sessions.acquire(key, async () => {
     const connection = new CodexConnection(() =>
@@ -338,6 +343,7 @@ export function reattachCodexSessions(owns: (key: string) => boolean) {
     connection.account = meta.account;
     connection.readOnly = !!meta.readOnly;
     connection.relayUrl = meta.relayUrl;
+    connection.soundConfigured = !!meta.soundConfigured;
     if (!info.open) child.release();
     return connection;
   });

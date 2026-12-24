@@ -6,6 +6,7 @@ import { WAIT_LIMIT_SECONDS } from "../../relay-mcp/tools";
 import type { CodexConnection } from "./codex-connection";
 import { codexGoals, type CodexGoalHold } from "./codex-goal";
 import type { codexHelperSandbox } from "./codex-helper-sandbox";
+import { soundSettings } from "./codex-sound";
 import type { CodexPolicy } from "./codex-policy";
 import {
   configReadSchema,
@@ -248,6 +249,7 @@ function threadTools(
   // A thread gets the MCP servers and plugins the terminal's `codex` would
   // (computer use lives in them); one-offs and reviewers keep to none.
   const ownTools = !!policy && !options.readOnly;
+  const sound = ownTools && soundSettings(configuration.config);
   const mcpOverrides = ownTools
     ? {}
     : Object.fromEntries(
@@ -271,12 +273,13 @@ function threadTools(
     // shell stays off the network, like Claude's Bash allowlist.
     ...(policy ? {} : { web_search: "disabled" }),
     features: {
-      apps: false,
+      apps: !!sound,
       plugins: ownTools,
       // Relay's one-offs stay on their own; threads may hand work to subagents.
       multi_agent: !!policy,
       send_message_to_user_async: !!options.onQuestions,
     },
+    ...sound,
     ...mcpOverrides,
     ...relayServer,
   };
@@ -309,7 +312,7 @@ export async function openCodexThread(
   options.signal.throwIfAborted();
   const configuration = await transport.call(
     "config/read",
-    { includeLayers: false },
+    { includeLayers: false, cwd: options.cwd },
     configReadSchema,
   );
   const instructions =

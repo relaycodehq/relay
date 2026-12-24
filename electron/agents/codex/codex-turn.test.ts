@@ -120,6 +120,22 @@ async function ask(
   return { answer, log };
 }
 
+it("uses Sound with Codex's no-prompt policy in Full Access", async () => {
+  const run = await ask();
+  await run.answer;
+  const start = JSON.parse(await readFile(`${run.log}.threads`, "utf8"));
+  expect(start).toMatchObject({
+    approvalPolicy: "never",
+    config: {
+      features: { apps: true },
+      "apps._default.enabled": false,
+      "apps.connector_openai_audiogen.enabled": true,
+    },
+  });
+  const turn = JSON.parse(await readFile(run.log, "utf8"));
+  expect(turn.approvalPolicy).toBe("never");
+});
+
 it("runs a turn at Codex's own effort when the default is chosen", async () => {
   const run = await ask();
   const log = run.log;
@@ -208,13 +224,15 @@ it("starts a thread's app server again when it switches to Read only and back, w
   expect(
     threads.map((t) => [
       t.config.features.plugins,
+      t.config.features.apps,
+      t.config["apps.connector_openai_audiogen.enabled"],
       !!t.config["mcp_servers.relay.url"],
       t.config.web_search ?? "on",
     ]),
   ).toEqual([
-    [true, true, "on"],
-    [false, false, "on"],
-    [true, true, "on"],
+    [true, true, true, true, "on"],
+    [false, false, undefined, false, "on"],
+    [true, true, true, true, "on"],
   ]);
 });
 

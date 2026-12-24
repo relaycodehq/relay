@@ -144,6 +144,13 @@ function codexFileChange(
 
 /** What an MCP or dynamic tool call answered, its text only, or why it failed. */
 function toolOutput(item: Record<string, unknown>) {
+  // Sound receipts can contain signed downloads and private continuation IDs.
+  if (
+    item.server === "codex_apps" &&
+    typeof item.tool === "string" &&
+    item.tool.startsWith("sound.")
+  )
+    return;
   const error = item.error as { message?: unknown } | null | undefined;
   if (typeof error?.message === "string" && error.message) return error.message;
   const result = item.result as { content?: unknown } | null | undefined;
