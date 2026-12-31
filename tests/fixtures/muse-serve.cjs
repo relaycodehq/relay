@@ -2,10 +2,23 @@
 // A stand-in for `muse serve`: MSP (JSON-RPC 2.0, a message per line) on
 // stdio, playing the turn RELAY_MUSE_SCENARIO describes and logging what
 // Relay sent to RELAY_MUSE_LOG.
-const { appendFileSync } = require("node:fs");
+const { appendFileSync, readFileSync } = require("node:fs");
 const { createInterface } = require("node:readline");
 
 const scenario = JSON.parse(process.env.RELAY_MUSE_SCENARIO || "{}");
+/**
+ * A scenario file re-read per usage question, for tests that change the
+ * sign-in under a running process. Without one, the env scenario stands.
+ */
+const scenarioFile = process.env.RELAY_MUSE_SCENARIO_FILE;
+const liveScenario = () => {
+  if (!scenarioFile) return scenario;
+  try {
+    return JSON.parse(readFileSync(scenarioFile, "utf8"));
+  } catch {
+    return scenario;
+  }
+};
 const log = process.env.RELAY_MUSE_LOG;
 let cursor = 0;
 let sessions = 0;
@@ -17,7 +30,8 @@ const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", 
 const notify = (method, params) =>
   send({ method, params: { sessionId: current.sessionId, viewCursor: `v:${++cursor}`, ...params } });
 const reply = (id, result) => send({ id, result });
-const fail = (id, code, kind, message) => send({ id, error: { code, message, data: { kind } } });
+const fail = (id, code, kind, message, extra) =>
+  send({ id, error: { code, message, data: { kind, ...(extra ?? {}) } } });
 const until = (method) => new Promise((resolve) => waiting.set(method, resolve));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -164,12 +178,29 @@ const handlers = {
     typeof params.mode === "string" ? { status: "accepted" } : fail(id, -32602, "invalidParams", "Invalid params"),
   "session/setModel": (params, id) =>
     typeof params.model?.modelId === "string" ? { status: "accepted" } : fail(id, -32602, "invalidParams", "Invalid params"),
-  "model/list": (_, id) =>
-    scenario.signedOut
-      ? fail(id, -32030, "authRequired", "missing meta credentials: run `muse login`")
-      : { providerId: "meta", profileId: "tbh", source: "providerCatalog", models: scenario.models ?? [] },
+  "model/list": (_, id) => {
+    const live = liveScenario();
+    const answer = () =>
+      live.modelSignedOut ?? scenario.signedOut
+        ? fail(id, -32030, "authRequired", "missing meta credentials: run `muse login`")
+        : reply(id, { providerId: "meta", profileId: "tbh", source: "providerCatalog", models: live.models ?? [] });
+    if (live.modelListDelayMs) return void sleep(live.modelListDelayMs).then(answer);
+    answer();
+  },
   "skill/list": () => ({ skills: scenario.skills ?? [] }),
-  "usage/read": () => (scenario.subscription ? { usage: scenario.subscription } : {}),
+  "usage/read": () => {
+    const live = liveScenario();
+    return live.subscription ? { usage: live.subscription } : {};
+  },
+  "usage/refresh": (params, id) => {
+    const live = liveScenario();
+    if (live.usageRefreshError)
+      return fail(id, live.usageRefreshError.code ?? -32082, live.usageRefreshError.kind, live.usageRefreshError.message ?? "usage refresh failed", live.usageRefreshError.data);
+    if (live.signedOut)
+      return fail(id, -32081, "usageRefreshUnavailable", "usage/refresh needs a Meta-account login on this host");
+    if (live.usageRefresh !== undefined) return live.usageRefresh;
+    return live.subscription ? { usage: live.subscription } : {};
+  },
   "turn/start": (params, id) => {
     if (scenario.signedOut) return fail(id, -32030, "authRequired", "missing meta credentials");
     current.turnId = params.commandId;

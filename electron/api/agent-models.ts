@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { agentProviderSchema } from "../../shared/agents";
 import { agentRuntime } from "../agents";
+import { clearProviderUsage } from "../agents/provider-usage";
 import {
   computerIdSchema,
   remoteProjects,
@@ -47,6 +48,8 @@ export function agentModelHandlers(ctx: ApiContext) {
         } finally {
           await projectChats.resumeStopped(stopped);
         }
+        // A reload may follow a changed sign-in or catalog: no cached limits outlive it.
+        clearProviderUsage(provider);
         return { running: [] };
       },
     ),

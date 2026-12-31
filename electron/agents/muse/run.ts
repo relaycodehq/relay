@@ -15,6 +15,7 @@ import {
   type MuseSettings,
 } from "./sessions";
 import { MuseTurnEvents } from "./turn-events";
+import { museUsageGeneration } from "./usage";
 
 
 const planInstructions =
@@ -132,7 +133,7 @@ export async function runMuse(options: AgentOptions): Promise<string> {
   const helper = job.kind === "helper";
   // A helper job is one bare question in a process of its own, never the thread's.
   const key = helper ? undefined : options.session?.key;
-  const agent = await acquireMuse(key, options, helper);
+  const agent = await acquireMuse(key, { ...options, usageGeneration: museUsageGeneration() }, helper);
   const { connection } = agent;
   const adopted = job.kind === "adopt" ? agent.inflight : undefined;
   if (job.kind === "adopt" && (!adopted || !agent.session)) {
@@ -141,7 +142,7 @@ export async function runMuse(options: AgentOptions): Promise<string> {
   }
 
   const turnAbort = new AbortController();
-  const events = new MuseTurnEvents(connection, options, key, turnAbort.signal, () => interrupt());
+  const events = new MuseTurnEvents(connection, options, key, turnAbort.signal, () => interrupt(), agent.usageGeneration);
   events.sessionId = agent.session?.id;
   events.turnId = adopted?.turnId;
   const { turn, ended, steers, fail } = events;

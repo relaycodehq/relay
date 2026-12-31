@@ -53,6 +53,8 @@ export class MuseAgent extends HostedAgent<MuseConnection, { turnId: string }> {
   readOnly = false;
   /** Where its session reaches Relay's tools; unknown for one an older Relay started. */
   relayUrl?: string;
+  /** Sign-in generation when this process started, for ignoring stale usage notices. */
+  usageGeneration = 0;
 
   constructor(
     connection: MuseConnection,
@@ -151,6 +153,7 @@ export async function acquireMuse(
     readOnly?: boolean;
     job?: { kind: string };
     relayTools?: { url: string };
+    usageGeneration?: number;
   },
   ephemeral = false,
 ): Promise<MuseAgent> {
@@ -171,6 +174,7 @@ export async function acquireMuse(
     const agent = new MuseAgent(await launch(key, cwd, env, ephemeral), ephemeral);
     agent.readOnly = readOnly;
     agent.relayUrl = relayUrl;
+    agent.usageGeneration = turn.usageGeneration ?? 0;
     return agent.start(initialize);
   });
 }
@@ -335,7 +339,7 @@ export function disposeMuse() {
  * restarted. One in a turn waits, holding what it said meanwhile, for an
  * `adopt` turn.
  */
-export function reattachMuse(owns: (key: string) => boolean) {
+export function reattachMuse(owns: (key: string) => boolean, usageGeneration = 0) {
   return sessions.reattach(owns, (found) => {
     const meta = savedMeta(found, metaSchema);
     if (!meta?.session) return;
@@ -355,6 +359,7 @@ export function reattachMuse(owns: (key: string) => boolean) {
     agent.inflight = meta.run;
     agent.readOnly = !!meta.readOnly;
     agent.relayUrl = meta.relayUrl;
+    agent.usageGeneration = usageGeneration;
     if (!info.open) child.release();
     return agent;
   });

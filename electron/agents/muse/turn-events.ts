@@ -57,6 +57,8 @@ export class MuseTurnEvents {
     turnSignal: AbortSignal,
     /** The answer outgrew its limit: stop the turn. */
     private interrupt: () => void,
+    /** Sign-in generation of the process running this turn. */
+    private usageGeneration?: number,
   ) {
     this.turn = new TurnText(options.onText, options.onCommentary, "muse");
     this.requests = new MuseRequests(connection, options, turnSignal);
@@ -145,7 +147,7 @@ export class MuseTurnEvents {
         return;
       }
       case "usage/changed":
-        museUsageSeen(params);
+        museUsageSeen(params, this.usageGeneration);
         return;
       case "turn/retryScheduled":
         if (p.turnId === this.turnId)

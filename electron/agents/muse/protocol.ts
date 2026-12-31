@@ -255,6 +255,7 @@ export type MuseGoal = z.infer<typeof goalSchema>;
 
 export const subscriptionUsageSchema = z
   .object({
+    observedAtMs: z.number().optional(),
     tier: z.string().optional(),
     window: z
       .object({
@@ -270,6 +271,14 @@ export const subscriptionUsageSchema = z
   })
   .loose();
 export type MuseSubscriptionUsage = z.infer<typeof subscriptionUsageSchema>;
+
+/** What `usage/refresh` answers: a fresh reading, or why there is none. */
+export const usageRefreshResultSchema = z
+  .object({
+    usage: z.unknown().optional(),
+    subscriptionActive: z.boolean().optional(),
+  })
+  .loose();
 
 export const modelListSchema = z
   .object({

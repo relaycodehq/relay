@@ -11,6 +11,7 @@ import type { AgentRequest, AgentResponse } from "../../../shared/agent-modes";
 import { closeCatalog, forgetMuseModels, museDefaults, museModels } from "./catalog";
 import { runMuse } from "./run";
 import { disposeMuse } from "./sessions";
+import { clearMuseUsage, museSeenRevision, museTurnUsage } from "./usage";
 
 vi.mock("../../platform/executables");
 
@@ -42,6 +43,7 @@ beforeEach(async () => {
 afterEach(async () => {
   disposeMuse();
   forgetMuseModels();
+  clearMuseUsage();
   await closeCatalog();
   vi.unstubAllEnvs();
 });
@@ -407,5 +409,25 @@ describe("catalog", () => {
       { id: "muse-wonder-1.0", name: "Muse Wonder 1.0", description: "", efforts: [] },
     ]);
     await expect(museDefaults()).resolves.toMatchObject({ model: "muse-wonder-full-1.0", effort: "high" });
+  });
+
+  it("ignores usage/changed from a thread process started before clearMuseUsage", async () => {
+    const subscription = {
+      observedAtMs: 5000,
+      window: { usedPercent: 88, resetsAtMs: 2_000_000, windowDurationMins: 300 },
+    };
+    await scenario({ turn: [{ subscription }, { text: "Done." }] });
+    const session = { key: "thread-1", id: "session-1", onId: async () => {} };
+
+    // First turn starts the thread's process under the initial sign-in generation.
+    const beforeFirst = museSeenRevision();
+    await turn({ session }).answer();
+    expect(museTurnUsage(beforeFirst)?.usage.windows[0]?.usedPercent).toBe(88);
+
+    // Sign-in changes: clearMuseUsage bumps generation, while the thread's process stays alive.
+    clearMuseUsage();
+    const afterClear = museSeenRevision();
+    await turn({ session }).answer();
+    expect(museTurnUsage(afterClear)).toBeUndefined();
   });
 });

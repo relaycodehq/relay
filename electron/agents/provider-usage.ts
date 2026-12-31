@@ -19,7 +19,7 @@ import {
 } from "../../shared/provider-usage-responses";
 import { readClaudeUsage } from "./claude/project";
 import { readAntigravityUsage } from "./antigravity";
-import { readMuseUsage } from "./muse";
+import { clearMuseUsage, museSeenRevision, museTurnUsage, readMuseUsage } from "./muse";
 import { readCursorUsage } from "./cursor/plan-usage";
 import { readOpenCodeUsage } from "./opencode/go-usage";
 import { reportsUsage, type UsageProvider } from "../../shared/agents";
@@ -52,17 +52,28 @@ const CURSOR_TTL = 120_000;
 // Each Antigravity reading spawns the CLI; cache readings longer than errors.
 const ANTIGRAVITY_TTL = 5 * 60_000;
 const ANTIGRAVITY_EMPTY_TTL = 60_000;
+// Muse allows one fresh `usage/refresh` a minute per host; outlast that,
+// and keep empty readings from respawning `muse serve` on every poll.
+const MUSE_TTL = 90_000;
+const MUSE_EMPTY_TTL = 60_000;
 const REFRESH_SLACK = 5 * 60 * 1000;
 // Claude starts its CLI for a reading, so this leaves it room.
 const LOAD_TIMEOUT = 60_000;
 
+type CacheEntry = {
+  at: number;
+  revision?: number;
+  value: ProviderUsage;
+};
+
 /** By `provider:account`. */
-const cache = new Map<string, { at: number; value: ProviderUsage }>();
+const cache = new Map<string, CacheEntry>();
 const pending = new Map<string, Promise<ProviderUsage>>();
 
 /** Drops cached limits so a changed sign-in is read fresh and late reads can't land. */
 export function clearProviderUsage(provider: string, account?: string) {
   if (!reportsUsage(provider)) return;
+  if (provider === "muse") clearMuseUsage();
   const prefix = `${provider}:`;
   const keys = account
     ? [`${prefix}${account}`]
@@ -82,6 +93,10 @@ const readers: Record<
     load: (account: string) => Promise<ProviderUsage>;
     ttl?: number;
     emptyTtl?: number;
+    revision?: () => number;
+    fresher?: (
+      afterRevision: number,
+    ) => { revision: number; usage: ProviderUsage } | undefined;
   }
 > = {
   claude: { load: loadClaude, ttl: CLAUDE_TTL },
@@ -93,12 +108,42 @@ const readers: Record<
     emptyTtl: ANTIGRAVITY_EMPTY_TTL,
   },
   // Only one Muse sign-in: its accounts aren't Relay's to switch.
-  muse: { load: () => readMuseUsage() },
+  muse: {
+    load: () => readMuseUsage(),
+    ttl: MUSE_TTL,
+    emptyTtl: MUSE_EMPTY_TTL,
+    revision: museSeenRevision,
+    fresher: museTurnUsage,
+  },
   // A month-long limit moves slowly, and each reading signs in afresh.
   cursor: { load: () => readCursorUsage(), ttl: CURSOR_TTL },
   // OpenCode's service keeps the one sign-in; Relay only asks a running one.
   opencode: { load: () => readOpenCodeUsage() },
 };
+
+/** Updates a cached entry with a newer turn reading without drifting its refresh TTL. */
+async function refreshFromTurn(
+  key: string,
+  provider: UsageProvider,
+  account: string,
+  hit: CacheEntry,
+  fresher: { revision: number; usage: ProviderUsage },
+): Promise<ProviderUsage> {
+  const checked = providerUsageSchema.safeParse(fresher.usage);
+  if (!checked.success) return hit.value;
+  const activeHours = await recordUsage(
+    checked.data,
+    account === SYSTEM_ACCOUNT ? provider : key,
+  ).catch(() => null);
+  const withHours = providerUsageSchema.safeParse({
+    ...checked.data,
+    activeHours,
+  });
+  const parsed = withHours.success ? withHours.data : checked.data;
+  if (cache.get(key) === hit)
+    cache.set(key, { at: hit.at, revision: fresher.revision, value: parsed });
+  return parsed;
+}
 
 /** The limits of one of the agent's accounts; its usual sign-in when left out. */
 export function readProviderUsage(
@@ -113,10 +158,14 @@ export function readProviderUsage(
     ? (reader.ttl ?? SUCCESS_TTL)
     : (reader.emptyTtl ?? reader.ttl ?? EMPTY_TTL);
   if (!force && hit && Date.now() - hit.at < ttl) {
-    return Promise.resolve(hit.value);
+    const fresher =
+      hit.revision !== undefined ? reader.fresher?.(hit.revision) : undefined;
+    if (!fresher) return Promise.resolve(hit.value);
+    return refreshFromTurn(key, provider, account, hit, fresher);
   }
   const existing = pending.get(key);
   if (existing) return existing;
+  const revision = reader.revision?.();
   // Later readings join this one, so one that never settles would freeze the ring.
   const task = withTimeout(
     reader.load(account),
@@ -131,7 +180,7 @@ export function readProviderUsage(
       if (!checked.success) {
         const fallback = unreadable(provider);
         if (pending.get(key) === task)
-          cache.set(key, { at: Date.now(), value: fallback });
+          cache.set(key, { at: Date.now(), revision, value: fallback });
         return fallback;
       }
       if (pending.get(key) !== task) return checked.data;
@@ -145,7 +194,7 @@ export function readProviderUsage(
       });
       const parsed = withHours.success ? withHours.data : checked.data;
       if (pending.get(key) === task)
-        cache.set(key, { at: Date.now(), value: parsed });
+        cache.set(key, { at: Date.now(), revision, value: parsed });
       return parsed;
     })
     .finally(() => {
